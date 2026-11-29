@@ -1,4 +1,5 @@
 import type { DriverResult } from '@/lib/scoring/types'
+import { F1_API_HEADERS } from '@/lib/f1/http'
 
 const BASE_URL = 'https://api.jolpi.ca/ergast/f1'
 
@@ -101,6 +102,7 @@ export interface DriverConstructorLink {
 
 async function jolpikaGet<T>(path: string): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}.json`, {
+    headers: F1_API_HEADERS,    // UA par défaut « node » → 403 Cloudflare (#266)
     next: { revalidate: 60 },   // cache Next.js 1 min
   })
   if (!response.ok) {

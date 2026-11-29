@@ -1,4 +1,5 @@
 import type { DriverResult } from '@/lib/scoring/types'
+import { F1_API_HEADERS } from '@/lib/f1/http'
 
 const BASE_URL = 'https://api.openf1.org/v1'
 
@@ -72,6 +73,7 @@ const OPENF1_RATE_LIMIT_RETRY_DELAYS_MS = [500, 1_000, 2_000]
 async function openf1Get<T>(path: string): Promise<T | null> {
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(`${BASE_URL}${path}`, {
+      headers: F1_API_HEADERS,
       next: { revalidate: 30 },
     })
     const retryDelay = OPENF1_RATE_LIMIT_RETRY_DELAYS_MS[attempt]

@@ -11,6 +11,7 @@ import {
   buildDriverCodeByNumber,
   type JolpikaRaceResult,
 } from './jolpica'
+import { F1_API_USER_AGENT } from './http'
 
 // Fixture minimale Jolpica /2025/races — un GP classique + un GP sprint weekend
 const JOLPIKA_RACES_RESPONSE = {
@@ -88,6 +89,16 @@ describe('fetchCalendar', () => {
       json: () => Promise.resolve(body),
     } as Response)
   }
+
+  // #266 : le UA par défaut de Node (« node ») est bloqué par Jolpica (403).
+  it('envoie un User-Agent applicatif, pas celui de Node par défaut', async () => {
+    mockFetch(JOLPIKA_RACES_RESPONSE)
+    await fetchCalendar(2025)
+    const [, init] = vi.mocked(fetch).mock.calls[0]
+    const userAgent = new Headers(init?.headers).get('user-agent')
+    expect(userAgent).toBe(F1_API_USER_AGENT)
+    expect(userAgent).not.toMatch(/^node/i)
+  })
 
   describe('GP classique (Bahrain)', () => {
     it('mappe les champs de base', async () => {

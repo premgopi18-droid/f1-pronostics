@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache'
+import { F1_API_HEADERS } from '@/lib/f1/http'
 
 const JOLPICA_BASE = 'https://api.jolpi.ca/ergast/f1'
 
@@ -8,7 +9,7 @@ const JOLPICA_BASE = 'https://api.jolpi.ca/ergast/f1'
 // par `unstable_cache` en aval — pas besoin de `next: { revalidate }` ici.
 async function jolpikaGet<T>(path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${JOLPICA_BASE}${path}.json`)
+    const res = await fetch(`${JOLPICA_BASE}${path}.json`, { headers: F1_API_HEADERS })
     if (!res.ok) return null
     return (await res.json()) as T
   } catch {

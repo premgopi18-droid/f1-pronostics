@@ -293,7 +293,11 @@ Une ligue est une entité **persistante** — pas de colonne `season`. La même 
 
 **Trigger :** garantit qu'une ligue a toujours au moins 1 admin (`is_admin = true`) — empêche de retirer le dernier admin sans en nommer un autre.
 
-**Trigger :** à l'insertion d'un nouveau membre, vérifie que `COUNT(league_members WHERE league_id = NEW.league_id AND season = NEW.season) < leagues.max_members` — empêche de dépasser la capacité même si quelqu'un rejoindrait via un lien direct.
+**Trigger `enforce_max_members` :** à l'insertion d'un membre, verrouille la ligue (`SELECT … FOR UPDATE`, adhésions simultanées sérialisées) et vérifie que le nombre de joueurs **distincts** occupant une place, **sans compter le joueur inséré**, reste < `leagues.max_members`. Places occupées : les membres de `NEW.season`, plus, **pendant l'intersaison** (saison `NEW.season - 1` clôturée dans `season_closures` et pas encore de `season_rollovers` pour `NEW.season`), les membres de la saison précédente, qui seront reconduits (#272). Empêche de dépasser la capacité même via un lien direct, et garantit que la reconduction ne bloque jamais sur la place du membre reconduit.
+
+### `season_rollovers`
+
+Marqueur « reconduction faite » pour une saison (#272) : posé par la bascule du 1er janvier une fois les membres reconduits. Il sert au trigger `enforce_max_members` à distinguer l'intersaison (membres de N comptés) de la saison lancée (seuls les membres de N+1 comptent). Colonnes : `season INTEGER PK`, `rolled_at TIMESTAMPTZ`. **RLS** activée sans policy, lecture et écriture par `service_role` uniquement.
 
 **RLS :**
 - Lisible par tous les membres de la même ligue
@@ -556,7 +560,7 @@ Marqueur « saison clôturée » (#268). Posé après le calcul de `season_score
 | season | INTEGER PK | |
 | closed_at | TIMESTAMPTZ | date de la première clôture (gardée lors d'un recalcul) |
 
-**RLS :** activée sans policy, grants retirés à `anon` / `authenticated`. Lue et écrite par `service_role` uniquement.
+**RLS :** activée. Lecture ouverte aux connectés (`authenticated`, donnée publique : l'app doit savoir qu'on est en intersaison, #272). Écriture réservée à `service_role`.
 
 ---
 
@@ -672,6 +676,8 @@ $$;
 
 Puis utiliser `shared_league(predictions.user_id)` dans les policies. À implémenter au moment d'écrire les migrations Supabase.
 
+**Profils, toutes saisons (#272)** : la lecture de `profiles` passe par un helper dédié, `shares_league_any_season(other_user_id)` (même ligue, **toutes saisons**), pour qu'un nouveau venu voie les membres de la saison terminée (classement final, palmarès). `shared_league` (même saison) reste réservé aux pronos verrouillés : l'élargir exposerait des pronos d'une autre saison.
+
 ---
 
 ## Fonctions transactionnelles (RPC)
@@ -725,7 +731,7 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 
 ---
 
-## Récapitulatif des 25 tables
+## Récapitulatif des 26 tables
 
 | # | Table | Domaine |
 |---|---|---|
@@ -753,4 +759,5 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 | 22 | `season_closures` | Scores |
 | 23 | `league_champion_notifications` | Scores |
 | 24 | `league_season_champions` | Scores |
+| 26 | `season_rollovers` | Ligues |
 | 25 | `champion_reveal_views` | Scores |

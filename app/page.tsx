@@ -13,25 +13,29 @@ import { getPreviousGpCard } from '@/lib/data/home'
 import { getCurrentGpWithView } from '@/lib/data/current-gp'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
+import { pickVisibleMemberships } from '@/lib/leagues/intersaison'
+import { getSeasonPhaseForDisplay } from '@/lib/season/season-phase'
 
 export default async function HomePage() {
   const supabase = await createClient()
   const season = getCurrentSeason()
   const userId = (await headers()).get('x-user-id')!
 
-  const [{ data: profile }, { data: memberships }, currentGpWithView, previousGp] = await Promise.all([
+  const [{ data: profile }, { data: memberships }, currentGpWithView, previousGp, seasonPhase] = await Promise.all([
     supabase.from('profiles').select('pseudo, avatar_key, avatar_url').eq('id', userId).single(),
+    // Saison courante et suivante : en intersaison, un nouveau venu n'est inscrit qu'en N+1 (#272).
     supabase
       .from('league_members')
-      .select('league_id, leagues!league_id ( name )')
+      .select('league_id, season, leagues!league_id ( name )')
       .eq('user_id', userId)
-      .eq('season', season),
+      .in('season', [season, season + 1]),
     getCurrentGpWithView(season),
     getPreviousGpCard(userId, season),
+    getSeasonPhaseForDisplay(supabase, season),
   ])
 
   const pseudo = profile?.pseudo ?? ''
-  const leagues = (memberships ?? []).map((m) => {
+  const leagues = pickVisibleMemberships(memberships ?? [], seasonPhase).map((m) => {
     const league = m.leagues
     return { id: m.league_id, name: league?.name ?? 'Ligue sans nom' }
   })

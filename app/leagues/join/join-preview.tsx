@@ -19,7 +19,7 @@ export function JoinPreview({ preview, code }: { preview: LeaguePreview; code: s
     );
   }
 
-  const { id, name, memberCount, maxMembers, adminPseudo, season, status } = preview;
+  const { id, name, memberCount, maxMembers, adminPseudo, season, status, joinsNextSeason } = preview;
 
   return (
     <div className="flex flex-1 flex-col">
@@ -48,7 +48,9 @@ export function JoinPreview({ preview, code }: { preview: LeaguePreview; code: s
             <div className="font-display text-base font-bold text-foreground">
               {t("join.seasonLabel")} {season}
             </div>
-            <div className="mt-0.5 text-2xs text-text-muted">{t("join.seasonInProgress")}</div>
+            <div className="mt-0.5 text-2xs text-text-muted">
+              {joinsNextSeason ? t("join.seasonUpcoming") : t("join.seasonInProgress")}
+            </div>
           </div>
         </div>
       </Card>
@@ -56,7 +58,9 @@ export function JoinPreview({ preview, code }: { preview: LeaguePreview; code: s
       {status === "open" && (
         <>
           <p className="mt-4 rounded-xl bg-accent-soft px-4 py-3.5 text-sm leading-relaxed text-text-secondary">
-            {t("join.blurb")}
+            {joinsNextSeason
+              ? t("join.nextSeasonNote", { previous: season - 1, season })
+              : t("join.blurb")}
           </p>
           <JoinPreviewButton code={code} />
         </>

@@ -35,6 +35,9 @@ export async function createLeagueAction(
 
   let leagueId: string
   try {
+    // Saison courante, même pendant l'intersaison (#272) : le créateur garde l'accès
+    // aux paramètres (lien d'invitation) et la ligue est reconduite au 1er janvier.
+    // Ses invités, eux, rejoignent directement N+1 (joinLeagueByCode).
     const result = await createLeague(user.id, name, maxMembers, getCurrentSeason())
     leagueId = result.leagueId
   } catch (error) {

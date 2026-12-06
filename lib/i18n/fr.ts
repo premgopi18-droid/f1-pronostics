@@ -93,6 +93,8 @@ export const fr = {
     seasonLabel: "Saison",
     members: "membres",
     seasonInProgress: "en cours",
+    seasonUpcoming: "à venir",
+    nextSeasonNote: "La saison {previous} vient de se terminer : tu rejoins la ligue pour {season}, qui reprend le 1er janvier. Tu n'apparaîtras pas dans le classement {previous}.",
     blurb:
       "Pronostique chaque Grand Prix, joue des items contre tes amis, grimpe au classement de la saison.",
     cta: "Rejoindre la ligue",
@@ -320,6 +322,8 @@ export const fr = {
     adminBadge: "ADMIN",
     members: "membres",
     seasonPoints: "pts saison",
+    preparingSeason: "Saison {season} · reprise le 1er janvier",
+    preparingAriaLabel: "{name}, inscrit pour la saison {season}, reprise le 1er janvier",
     emptyText: "Crée une nouvelle ligue ou rejoins celle d'un ami.",
     create: "+ Créer",
     join: "Rejoindre une ligue",
@@ -353,6 +357,18 @@ export const fr = {
     readinessStateSubmitted: "Envoyé",
     readinessStateMissing: "Manquant",
     readinessStateMissed: "Trop tard",
+    // Intersaison (#272)
+    seasonOverBanner: "Saison {season} terminée · reprise le 1er janvier",
+    preparingSubtitle: "Saison {season} en préparation",
+    preparingBanner: "Tu es inscrit pour {season} · reprise le 1er janvier",
+    finalStandingsTitle: "CLASSEMENT FINAL {season}",
+    finalStandingsNote: "Tu rejoins la ligue pour {next} : voici où elle en est restée.",
+    nextRosterTitle: "INSCRITS POUR {season}",
+    nextRosterCountOne: "1 membre",
+    nextRosterCountMany: "{count} membres",
+    nextRosterNewcomersOne: "dont {names}, qui arrive",
+    nextRosterNewcomersMany: "dont {names}, qui arrivent",
+    nextRosterCarryOver: "Les membres {season} seront reconduits le 1er janvier.",
   },
   // Palmarès d'une ligue (#269) — page /leagues/[id]/palmares et carte d'accès.
   palmares: {

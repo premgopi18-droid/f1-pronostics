@@ -7,21 +7,28 @@ import { getCurrentSeason } from "@/lib/api/cron";
 import { t } from "@/lib/i18n";
 import { GP_ITEM_TYPES, computeMyRank, computeMyPoints, type GpItemType, type LeagueSummary } from "@/lib/leagues/league-list";
 import { LeagueCard, AddLeagueCard } from "@/app/components/league-card";
+import { pickVisibleMemberships, seatsTaken } from "@/lib/leagues/intersaison";
+import { getSeasonPhaseForDisplay } from "@/lib/season/season-phase";
 
 export default async function LeaguesPage() {
   const season = getCurrentSeason();
   const supabase = await createClient();
   const userId = (await headers()).get("x-user-id")!;
 
-  // Ligues de l'utilisateur, triées par date d'adhésion (la plus ancienne en premier)
-  const { data: rawMemberships } = await supabase
-    .from("league_members")
-    .select("league_id, is_admin, joined_at, leagues!league_id(name)")
-    .eq("user_id", userId)
-    .eq("season", season)
-    .order("joined_at", { ascending: true });
+  // Ligues de l'utilisateur, triées par date d'adhésion (la plus ancienne en premier).
+  // Saison courante et suivante : en intersaison (#272), un nouveau venu n'est inscrit
+  // qu'en N+1 et voit la ligue « en préparation ». La phase est lue en parallèle.
+  const [{ data: rawMemberships }, phase] = await Promise.all([
+    supabase
+      .from("league_members")
+      .select("league_id, season, is_admin, joined_at, leagues!league_id(name)")
+      .eq("user_id", userId)
+      .in("season", [season, season + 1])
+      .order("joined_at", { ascending: true }),
+    getSeasonPhaseForDisplay(supabase, season),
+  ]);
 
-  const memberships = rawMemberships ?? [];
+  const memberships = pickVisibleMemberships(rawMemberships ?? [], phase);
   const leagueIds = memberships.map((m) => m.league_id);
 
   let summaries: LeagueSummary[] = [];
@@ -36,9 +43,9 @@ export default async function LeaguesPage() {
     ] = await Promise.all([
       supabase
         .from("league_members")
-        .select("user_id, league_id")
+        .select("user_id, league_id, season")
         .in("league_id", leagueIds)
-        .eq("season", season),
+        .in("season", [season, season + 1]),
       supabase
         .from("scores")
         .select("user_id, league_id, final_score, exact_positions")
@@ -57,11 +64,14 @@ export default async function LeaguesPage() {
         .eq("season", season),
     ]);
 
-    // Pré-indexation : compte de membres par ligue
-    const memberCountByLeague = new Map<string, number>();
+    // Pré-indexation : membres de la saison courante par ligue, et inscrits pour la
+    // saison suivante (ligues en préparation : membres reconduits + nouveaux venus).
+    const currentMembersByLeague = new Map<string, string[]>();
+    const seatHoldersByLeague = new Map<string, string[]>();
     for (const m of allMembers ?? []) {
       const lid = m.league_id;
-      memberCountByLeague.set(lid, (memberCountByLeague.get(lid) ?? 0) + 1);
+      seatHoldersByLeague.set(lid, [...(seatHoldersByLeague.get(lid) ?? []), m.user_id]);
+      if (m.season === season) currentMembersByLeague.set(lid, [...(currentMembersByLeague.get(lid) ?? []), m.user_id]);
     }
 
     // Items indexés par ligue
@@ -96,7 +106,10 @@ export default async function LeaguesPage() {
         name: league?.name ?? "—",
         isAdmin: membership.is_admin,
         joinedAt: membership.joined_at,
-        memberCount: memberCountByLeague.get(lid) ?? 1,
+        memberCount: membership.preparing
+          ? seatsTaken(seatHoldersByLeague.get(lid) ?? [])
+          : (currentMembersByLeague.get(lid) ?? []).length || 1,
+        preparingSeason: membership.preparing ? membership.season : null,
         myRank: computeMyRank(leagueScores, leagueSeasonScores, userId),
         myPoints: computeMyPoints(leagueScores, leagueSeasonScores, userId),
         items: GP_ITEM_TYPES.map((itemType) => ({

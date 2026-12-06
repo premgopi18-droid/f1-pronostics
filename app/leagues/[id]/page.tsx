@@ -13,6 +13,10 @@ import { LeaderboardRealtime } from './leaderboard-realtime'
 import { ReadinessSection } from './readiness-section'
 import { PalmaresEntryCard } from './palmares-entry-card'
 import { summarizePalmaresEntry } from '@/lib/leagues/palmares-entry'
+import { buildNextSeasonHolders, leagueSeasonForViewer } from '@/lib/leagues/intersaison'
+import { getSeasonPhaseForDisplay } from '@/lib/season/season-phase'
+import { PreparationView } from './preparation-view'
+import { NextSeasonRoster } from './next-season-roster'
 import type { RevealTrigger } from '@/lib/leagues/champion-reveal'
 import { buildStandings } from '@/lib/leagues/standings'
 import { ItemBubble } from '@/app/components/item-bubble'
@@ -41,6 +45,8 @@ export default async function LeaguePage({
     { data: myScoreRows },
     { data: championRows },
     { data: myPalmaresReveal },
+    { data: rawNextMembers },
+    seasonPhase,
   ] = await Promise.all([
     supabase
       .from('leagues')
@@ -104,23 +110,29 @@ export default async function LeaguePage({
       .eq('season', season)
       .eq('trigger', 'palmares' satisfies RevealTrigger)
       .maybeSingle(),
+    // Inscrits pour la saison suivante — intersaison (#272)
+    supabase
+      .from('league_members')
+      .select('user_id, is_admin, profiles!user_id ( pseudo, avatar_key, avatar_url )')
+      .eq('league_id', id)
+      .eq('season', season + 1),
+    getSeasonPhaseForDisplay(supabase, season),
   ])
 
   if (!league) notFound()
 
   // --- Classement ---
-  const members: MemberRow[] = (rawMembers ?? []).map((m) => {
-    const profile = m.profiles
-    return {
-      user_id: m.user_id,
-      is_admin: m.is_admin,
-      profile: {
-        pseudo: profile?.pseudo ?? '?',
-        avatarKey: profile?.avatar_key ?? null,
-        avatarUrl: profile?.avatar_url ?? null,
-      },
-    }
+  const toMemberRow = (m: NonNullable<typeof rawMembers>[number]): MemberRow => ({
+    user_id: m.user_id,
+    is_admin: m.is_admin,
+    profile: {
+      pseudo: m.profiles?.pseudo ?? '?',
+      avatarKey: m.profiles?.avatar_key ?? null,
+      avatarUrl: m.profiles?.avatar_url ?? null,
+    },
   })
+  const members: MemberRow[] = (rawMembers ?? []).map(toMemberRow)
+  const nextMembers: MemberRow[] = (rawNextMembers ?? []).map(toMemberRow)
   const normalizedSeasonScores: SeasonScoreRow[] = (seasonRows ?? []).map((r) => ({
     user_id: r.user_id,
     // `total` est nullable en DB (colonne calculée en fin de saison) — 0 tant qu'absent.
@@ -168,6 +180,46 @@ export default async function LeaguePage({
   const qualifying = (nextQualifying ?? [])[0]
   const deadlineString = qualifying?.starts_at ? formatParisWeekdayTime(qualifying.starts_at) : null
 
+  // --- Palmarès (#269, #270) ---
+  const viewerIsCurrentMember = members.some((m) => m.user_id === userId)
+  const palmaresSummary = summarizePalmaresEntry(
+    (championRows ?? []).map((row) => ({
+      season:  row.season,
+      user_id: row.user_id,
+      pseudo:  row.profiles?.pseudo ?? '?',
+    })),
+    season,
+    // À découvrir : saison jouée (points de fin de saison écrits à la clôture)
+    // et animation pas encore vue en entrant par l'app.
+    normalizedSeasonScores.some((row) => row.user_id === userId) && myPalmaresReveal === null,
+  )
+
+  // --- Intersaison (#272) ---
+  const nextHolders = seasonPhase.currentClosed ? buildNextSeasonHolders(members, nextMembers) : []
+  const seasonView = leagueSeasonForViewer(
+    new Set([
+      ...(viewerIsCurrentMember ? [season] : []),
+      ...(nextMembers.some((m) => m.user_id === userId) ? [season + 1] : []),
+    ]),
+    seasonPhase,
+  )
+  if (seasonView?.kind === 'preparing') {
+    return (
+      <PreparationView
+        leagueId={id}
+        leagueName={league.name}
+        finishedSeason={seasonView.previousSeason}
+        nextSeason={seasonView.season}
+        finalStandings={initialStandings}
+        members={members}
+        seasonScores={normalizedSeasonScores}
+        palmares={palmaresSummary}
+        nextHolders={nextHolders}
+        currentUserId={userId}
+      />
+    )
+  }
+
   return (
     <main className="flex flex-1 flex-col px-page pt-2 pb-6">
       {/* Header */}
@@ -198,8 +250,16 @@ export default async function LeaguePage({
         )}
       </div>
 
+      {/* Intersaison (#272) : la saison est terminée, reprise le 1er janvier */}
+      {seasonPhase.currentClosed && (
+        <div className="mb-4 flex items-center gap-2 rounded-xl bg-gold-soft px-4 py-2.5 text-sm text-foreground">
+          <span aria-hidden>🏁</span>
+          <span>{t('leagueDetail.seasonOverBanner', { season })}</span>
+        </div>
+      )}
+
       {/* Bannière deadline */}
-      {deadlineString && (
+      {!seasonPhase.currentClosed && deadlineString && (
         <div className="mb-4 flex items-center gap-2 rounded-xl bg-primary/15 px-4 py-2.5 text-sm">
           <span aria-hidden>🏁</span>
           <span className="text-foreground">
@@ -219,22 +279,13 @@ export default async function LeaguePage({
           leagueId={id}
           season={season}
           currentUserId={userId}
+          title={seasonPhase.currentClosed ? t('leagueDetail.finalStandingsTitle', { season }) : undefined}
+          showLive={!seasonPhase.currentClosed}
         />
 
-        <PalmaresEntryCard
-          leagueId={id}
-          summary={summarizePalmaresEntry(
-            (championRows ?? []).map((row) => ({
-              season:  row.season,
-              user_id: row.user_id,
-              pseudo:  row.profiles?.pseudo ?? '?',
-            })),
-            season,
-            // À découvrir : saison jouée (points de fin de saison écrits à la clôture)
-            // et animation pas encore vue en entrant par l'app.
-            normalizedSeasonScores.some((row) => row.user_id === userId) && myPalmaresReveal === null,
-          )}
-        />
+        <PalmaresEntryCard leagueId={id} summary={palmaresSummary} />
+
+        {seasonPhase.currentClosed && <NextSeasonRoster nextSeason={season + 1} holders={nextHolders} />}
 
         {/* Qui est prêt ? — pastilles de soumission pour le GP en cours / à venir */}
         {readinessGp && (

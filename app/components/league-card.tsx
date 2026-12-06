@@ -11,6 +11,8 @@ function ordinalSuffix(rank: number): string {
 }
 
 export function LeagueCard({ league }: { league: LeagueSummary }) {
+  if (league.preparingSeason !== null) return <PreparingLeagueCard league={league} season={league.preparingSeason} />;
+
   const itemsByType = new Map(league.items.map((i) => [i.itemType, i.usesRemaining]));
 
   return (
@@ -71,6 +73,35 @@ export function LeagueCard({ league }: { league: LeagueSummary }) {
             </div>
           ))}
         </div>
+      </Card>
+    </Link>
+  );
+}
+
+/**
+ * Intersaison (#272) : ligue rejointe pour la saison suivante. Pas encore de rang
+ * ni d'items à montrer : seulement la reprise et le nombre d'inscrits.
+ */
+function PreparingLeagueCard({ league, season }: { league: LeagueSummary; season: number }) {
+  return (
+    <Link
+      href={`/leagues/${league.leagueId}`}
+      className="pressable block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      aria-label={t("leagues.preparingAriaLabel", { name: league.name, season })}
+    >
+      <Card className="flex flex-col gap-2">
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="font-display text-lg font-bold leading-tight text-foreground">{league.name}</h2>
+          {league.isAdmin && (
+            <Badge variant="gold" className="shrink-0 self-start">
+              {t("leagues.adminBadge")}
+            </Badge>
+          )}
+        </div>
+        <p className="text-sm text-text-secondary">{t("leagues.preparingSeason", { season })}</p>
+        <p className="text-xs text-text-muted">
+          <span className="font-numeric">{league.memberCount}</span> {t("leagues.members")}
+        </p>
       </Card>
     </Link>
   );

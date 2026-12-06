@@ -100,12 +100,14 @@
 
   /leagues/
     standings.ts               → buildStandings, compareStandings — agrégation classement (lecture UI, pas /lib/data/)
+    intersaison.ts             → saison d'inscription (N+1 après la clôture), adhésions visibles, vue « en préparation », places occupées, inscrits N+1 (#272)
     champions.ts               → selectChampions (co-champions), buildChampionPush — push identique pour tous, sans nommer le champion (#268), palmaresPath
     palmares.ts                → buildPalmares — saisons terminées, champions, tableau d'honneur, records (#269, + palmares.test.ts)
     palmares-entry.ts          → summarizePalmaresEntry — état de la carte « Palmarès » de la page ligue, depuis league_season_champions (#269) + « Nouveau » éteint une fois l'animation vue (#270)
     champion-reveal.ts         → animation du champion (#270) : déclencheurs push/palmares, saison célébrée, minutage, textes selon le spectateur (+ test)
 
   /season/
+    season-phase.ts            → getSeasonPhase(client, saison) — saison courante clôturée ? (client cookie ou service) (#272)
     close-season.ts            → closeSeason — orchestration de la clôture (data + scoring + push), appelée par les routes trigger et season
 
   /profile/

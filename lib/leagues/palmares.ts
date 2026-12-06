@@ -40,6 +40,8 @@ export interface PalmaresInput {
   scores:        readonly PalmaresScoreRow[]
   seasonTotals:  readonly PalmaresSeasonTotalRow[]
   currentSeason: number
+  /** La saison courante est clôturée pour toute l'app (intersaison, #272) : jamais d'aperçu « en cours ». */
+  currentSeasonOver?: boolean
   /** GP non annulés de la saison courante (nom, manche, finalisé). */
   currentSeasonGps: readonly Omit<PalmaresGp, 'id'>[]
 }
@@ -121,7 +123,9 @@ export function buildPalmares(input: PalmaresInput): PalmaresView {
     .map((season) => toSeasonOutcome(season, standingsFor(season)))
     .filter((outcome) => outcome.champions.length > 0)
 
-  const isCurrentClosed = closedSeasonNumbers.includes(input.currentSeason)
+  // Saison terminée pour cette ligue (points de fin de saison) ou pour toute l'app
+  // (ligue créée pendant l'intersaison, sans aucun point).
+  const isCurrentClosed = closedSeasonNumbers.includes(input.currentSeason) || input.currentSeasonOver === true
   const hasCurrentMembers = input.members.some((member) => member.season === input.currentSeason)
   const currentSeason = !isCurrentClosed && hasCurrentMembers
     ? {

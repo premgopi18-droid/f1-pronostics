@@ -731,7 +731,7 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 
 ---
 
-## Récapitulatif des 25 tables
+## Récapitulatif des 26 tables
 
 | # | Table | Domaine |
 |---|---|---|
@@ -759,5 +759,5 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 | 22 | `season_closures` | Scores |
 | 23 | `league_champion_notifications` | Scores |
 | 24 | `league_season_champions` | Scores |
-| 25 | `season_rollovers` | Ligues |
+| 26 | `season_rollovers` | Ligues |
 | 25 | `champion_reveal_views` | Scores |

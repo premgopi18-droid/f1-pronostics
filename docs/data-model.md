@@ -556,7 +556,7 @@ Marqueur « saison clôturée » (#268). Posé après le calcul de `season_score
 | season | INTEGER PK | |
 | closed_at | TIMESTAMPTZ | date de la première clôture (gardée lors d'un recalcul) |
 
-**RLS :** activée sans policy, grants retirés à `anon` / `authenticated`. Lue et écrite par `service_role` uniquement.
+**RLS :** activée. Lecture ouverte aux connectés (`authenticated`, donnée publique : l'app doit savoir qu'on est en intersaison, #272). Écriture réservée à `service_role`.
 
 ---
 
@@ -671,6 +671,8 @@ $$;
 ```
 
 Puis utiliser `shared_league(predictions.user_id)` dans les policies. À implémenter au moment d'écrire les migrations Supabase.
+
+**Profils, toutes saisons (#272)** : la lecture de `profiles` passe par un helper dédié, `shares_league_any_season(other_user_id)` (même ligue, **toutes saisons**), pour qu'un nouveau venu voie les membres de la saison terminée (classement final, palmarès). `shared_league` (même saison) reste réservé aux pronos verrouillés : l'élargir exposerait des pronos d'une autre saison.
 
 ---
 

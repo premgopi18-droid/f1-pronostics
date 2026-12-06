@@ -17,6 +17,7 @@ export function LeaderboardRealtime({
   leagueId,
   season,
   currentUserId,
+  title,
 }: {
   initialStandings: Standing[]
   members:          MemberRow[]
@@ -24,6 +25,8 @@ export function LeaderboardRealtime({
   leagueId:         string
   season:           number
   currentUserId:    string
+  /** Titre de section ; par défaut « Classement saison ». */
+  title?:           string
 }) {
   const [standings, setStandings] = useState(initialStandings)
   const [isLive, setIsLive]       = useState(false)
@@ -83,7 +86,7 @@ export function LeaderboardRealtime({
           id="leaderboard-heading"
           className="text-2xs font-semibold uppercase tracking-widest text-primary-text"
         >
-          {t('leagueDetail.leaderboardTitle')}
+          {title ?? t('leagueDetail.leaderboardTitle')}
         </h2>
         {isLive && (
           <span className="flex items-center gap-1.5 text-2xs text-success">

@@ -24,6 +24,11 @@ export type LeagueSummary = {
   myRank: number
   myPoints: number
   items: ItemStock[]
+  /**
+   * Intersaison (#272) : inscrit seulement pour la saison suivante (nouveau venu).
+   * La carte affiche « Saison N+1 · reprise le 1er janvier » au lieu du rang.
+   */
+  preparingSeason: number | null
 }
 
 /** Items GP affichés sur la card — items saison (wdc_move, wcc_move) exclus. */

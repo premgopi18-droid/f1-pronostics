@@ -243,8 +243,10 @@ Clôture de saison : scores WDC/WCC pour tous les membres de toutes les ligues, 
 1. Vérifie que tous les GP non annulés de la saison sont finalisés (`scoring_finalized_at`).
 2. Récupère les classements officiels WDC et WCC de la dernière manche **et** de la précédente depuis Jolpica, sans cache Next.js (sinon la réponse d'avant la correction serait resservie). Récupère aussi les points distribués par cette manche (`/results` + `/sprint`). Vérifie que la manche annoncée est la bonne et que la hausse du total depuis la manche précédente égale exactement ces points. Le `round` seul ne suffit pas : Jolpica annonce la nouvelle manche avant d'y ajouter les points.
 3. Pour chaque ligue et chaque membre : applique `computeSeasonScore` (barème Δ=0→8, Δ=1→3, Δ=2→1, bonus podium +15) et upsert dans `season_scores`.
-4. Annonce le champion de chaque ligue (push dédoublonné par `league_champion_notifications` : jamais renvoyé lors d'un recalcul).
+4. Mémorise le ou les champions de chaque ligue (`league_season_champions`, #269), puis les annonce (push dédoublonné par `league_champion_notifications` : jamais renvoyé lors d'un recalcul).
 5. Pose le marqueur `season_closures`.
+
+> **Rattrapage #269** : une saison clôturée avant le déploiement de #269 n'a aucune ligne dans `league_season_champions`. La carte « Palmarès » de la page ligue reste alors dans son état « aucune saison terminée », alors que la page palmarès, elle, s'affiche correctement. Un appel `POST /api/scores/season?season=YYYY` écrit ces lignes, sans renvoyer le push champion.
 
 **Idempotent** : UPSERT sur `user_id, league_id, season`, push dédoublonné.
 

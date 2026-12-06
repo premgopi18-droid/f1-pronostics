@@ -130,6 +130,30 @@ export async function markSeasonClosed(season: number): Promise<void> {
 }
 
 /**
+ * Remplace le ou les champions d'une ligue pour une saison (#269). Un recalcul
+ * peut changer le champion : on supprime puis on réinsère, jamais de doublon.
+ */
+export async function replaceLeagueSeasonChampions(
+  leagueId:    string,
+  season:      number,
+  championIds: readonly string[],
+): Promise<void> {
+  const supabase = createServiceClient()
+  const { error: deleteError } = await supabase
+    .from('league_season_champions')
+    .delete()
+    .eq('league_id', leagueId)
+    .eq('season', season)
+  if (deleteError) throw deleteError
+  if (championIds.length === 0) return
+
+  const { error } = await supabase
+    .from('league_season_champions')
+    .insert(championIds.map((userId) => ({ league_id: leagueId, season, user_id: userId })))
+  if (error) throw error
+}
+
+/**
  * Claim atomique du push champion d'une ligue pour une saison : true pour le seul
  * appel qui insère la ligne, false ensuite (re-run, recalcul manuel, crons
  * concurrents). Claim avant envoi, comme les autres notifs.

@@ -11,6 +11,8 @@ import { getCountryCode } from '@/lib/f1/country-codes'
 import { findUpcomingGp, findCurrentOrLastGp, findCurrentItemsGp, getLastFinalizedGps } from '@/lib/leagues/league-detail'
 import { LeaderboardRealtime } from './leaderboard-realtime'
 import { ReadinessSection } from './readiness-section'
+import { PalmaresEntryCard } from './palmares-entry-card'
+import { summarizePalmaresEntry } from '@/lib/leagues/palmares-entry'
 import { buildStandings } from '@/lib/leagues/standings'
 import { ItemBubble } from '@/app/components/item-bubble'
 import { GP_ITEM_TYPES, type GpItemType } from '@/lib/leagues/league-list'
@@ -36,6 +38,7 @@ export default async function LeaguePage({
     { data: nextQualifying },
     { data: myItems },
     { data: myScoreRows },
+    { data: championRows },
   ] = await Promise.all([
     supabase
       .from('leagues')
@@ -85,6 +88,11 @@ export default async function LeaguePage({
       .eq('user_id', userId)
       .eq('league_id', id)
       .eq('season', season),
+    // Champions de chaque saison terminée — carte « Palmarès » (#269)
+    supabase
+      .from('league_season_champions')
+      .select('season, user_id, profiles!user_id ( pseudo )')
+      .eq('league_id', id),
   ])
 
   if (!league) notFound()
@@ -200,6 +208,18 @@ export default async function LeaguePage({
           leagueId={id}
           season={season}
           currentUserId={userId}
+        />
+
+        <PalmaresEntryCard
+          leagueId={id}
+          summary={summarizePalmaresEntry(
+            (championRows ?? []).map((row) => ({
+              season:  row.season,
+              user_id: row.user_id,
+              pseudo:  row.profiles?.pseudo ?? '?',
+            })),
+            season,
+          )}
         />
 
         {/* Qui est prêt ? — pastilles de soumission pour le GP en cours / à venir */}

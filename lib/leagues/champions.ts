@@ -25,14 +25,23 @@ export function selectChampions<Member extends RankedMember>(standings: readonly
   return standings.filter((member) => compareStandings(member, leader) === 0)
 }
 
+/** Paramètre d'URL qui signale une arrivée sur le palmarès depuis le push champion (#270). */
+export const FROM_PUSH_PARAM = 'from'
+export const FROM_PUSH_VALUE = 'push'
+
+/** Page palmarès d'une ligue (#269). */
+export function palmaresPath(leagueId: string): string {
+  return `/leagues/${leagueId}/palmares`
+}
+
 /**
  * Push d'annonce de fin de saison : le même pour tous les membres, sans nommer
- * le champion. Le suspense se lève à l'ouverture de l'app (décision 06/12/2026).
+ * le champion. Le suspense se lève à l'ouverture du palmarès (décision 06/12/2026).
  */
 export function buildChampionPush(league: { id: string; name: string }, season: number): ChampionPush {
   return {
     title: t('championPush.title', { league: league.name, season }),
     body:  t('championPush.body'),
-    url:   `/leagues/${league.id}`,
+    url:   `${palmaresPath(league.id)}?${FROM_PUSH_PARAM}=${FROM_PUSH_VALUE}`,
   }
 }

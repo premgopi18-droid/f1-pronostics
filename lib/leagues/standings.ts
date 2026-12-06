@@ -48,6 +48,18 @@ export function aggregateTotals(
   return { totalByUser, exactByUser }
 }
 
+/**
+ * Ordre du classement : points décroissants, puis positions exactes décroissantes
+ * (départage, product-specs §Départage). 0 = égalité parfaite.
+ */
+export function compareStandings(
+  a: Pick<Standing, 'total' | 'exact'>,
+  b: Pick<Standing, 'total' | 'exact'>,
+): number {
+  if (b.total !== a.total) return b.total - a.total
+  return b.exact - a.exact
+}
+
 export function buildStandings(
   members:    MemberRow[],
   scoreRows:  ScoreRow[],
@@ -63,8 +75,5 @@ export function buildStandings(
       total:    totalByUser.get(m.user_id) ?? 0,
       exact:    exactByUser.get(m.user_id) ?? 0,
     }))
-    .sort((a, b) => {
-      if (b.total !== a.total) return b.total - a.total
-      return b.exact - a.exact
-    })
+    .sort(compareStandings)
 }

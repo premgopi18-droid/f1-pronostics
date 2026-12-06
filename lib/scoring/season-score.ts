@@ -11,7 +11,7 @@ import { SEASON_SCORE_TABLE, SEASON_PODIUM_BONUS } from './constants'
  */
 export function computeSeasonScore(
   entries: string[],
-  officialResults: Map<string, number>,
+  officialResults: ReadonlyMap<string, number>,
 ): { score: number; bonus: number } {
   const table = SEASON_SCORE_TABLE as Record<number, number>
   let score = 0

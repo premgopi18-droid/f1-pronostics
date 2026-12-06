@@ -200,23 +200,55 @@ describe('fetchDriverStandings', () => {
     } as Response)
   }
 
-  it('mappe code pilote → position', async () => {
+  it('mappe code pilote → position, lit la manche et somme les points', async () => {
     mockFetch({
-      MRData: { StandingsTable: { StandingsLists: [{ DriverStandings: [
-        { position: '1', Driver: { code: 'VER' } },
-        { position: '2', Driver: { code: 'NOR' } },
+      MRData: { StandingsTable: { StandingsLists: [{ round: '24', DriverStandings: [
+        { position: '1', points: '427', Driver: { code: 'VER' } },
+        { position: '2', points: '316.5', Driver: { code: 'NOR' } },
       ] }] } },
     })
-    const standings = await fetchDriverStandings(2025)
-    expect(standings.get('VER')).toBe(1)
-    expect(standings.get('NOR')).toBe(2)
-    expect(standings.size).toBe(2)
+    const standings = await fetchDriverStandings(2025, 24)
+    expect(standings.round).toBe(24)
+    expect(standings.totalPoints).toBe(743.5)
+    expect(standings.positions.get('VER')).toBe(1)
+    expect(standings.positions.get('NOR')).toBe(2)
+    expect(standings.positions.size).toBe(2)
   })
 
-  it('StandingsLists vide → Map vide (pas de throw)', async () => {
+  it('demande la manche explicite, sans cache Next.js et avec un délai maximal', async () => {
     mockFetch({ MRData: { StandingsTable: { StandingsLists: [] } } })
-    const standings = await fetchDriverStandings(2025)
-    expect(standings.size).toBe(0)
+    await fetchDriverStandings(2026, 23)
+    const [url, init] = vi.mocked(fetch).mock.calls[0]
+    expect(url).toBe('https://api.jolpi.ca/ergast/f1/2026/23/driverStandings.json')
+    expect(init).toMatchObject({ cache: 'no-store' })
+    expect(init).not.toHaveProperty('next')
+    expect((init as RequestInit).signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('pilote sans trigramme : hors positions mais ses points comptent dans le total', async () => {
+    mockFetch({
+      MRData: { StandingsTable: { StandingsLists: [{ round: '3', DriverStandings: [
+        { position: '1', points: '25', Driver: { code: 'VER' } },
+        { position: '2', points: '18', Driver: { driverId: 'rookie' } },
+      ] }] } },
+    })
+    const standings = await fetchDriverStandings(2025, 3)
+    expect([...standings.positions.keys()]).toEqual(['VER'])
+    expect(standings.totalPoints).toBe(43)
+  })
+
+  it('StandingsLists vide → Map vide, 0 point et manche inconnue (pas de throw)', async () => {
+    mockFetch({ MRData: { StandingsTable: { StandingsLists: [] } } })
+    const standings = await fetchDriverStandings(2025, 1)
+    expect(standings.positions.size).toBe(0)
+    expect(standings.totalPoints).toBe(0)
+    expect(standings.round).toBeNull()
+  })
+
+  it('manche non numérique → null plutôt que NaN', async () => {
+    mockFetch({ MRData: { StandingsTable: { StandingsLists: [{ round: '', DriverStandings: [] }] } } })
+    const standings = await fetchDriverStandings(2025, 1)
+    expect(standings.round).toBeNull()
   })
 })
 
@@ -231,23 +263,27 @@ describe('fetchConstructorStandings', () => {
     } as Response)
   }
 
-  it('mappe constructorId normalisé (toConstructorCode) → position', async () => {
+  it('mappe constructorId normalisé (toConstructorCode) → position, lit la manche et les points', async () => {
     mockFetch({
-      MRData: { StandingsTable: { StandingsLists: [{ ConstructorStandings: [
-        { position: '1', Constructor: { constructorId: 'red_bull' } },
-        { position: '2', Constructor: { constructorId: 'mclaren' } },
+      MRData: { StandingsTable: { StandingsLists: [{ round: '23', ConstructorStandings: [
+        { position: '1', points: '600', Constructor: { constructorId: 'red_bull' } },
+        { position: '2', points: '550', Constructor: { constructorId: 'mclaren' } },
       ] }] } },
     })
-    const standings = await fetchConstructorStandings(2025)
-    expect(standings.get('RED_BULL')).toBe(1)
-    expect(standings.get('MCLAREN')).toBe(2)
-    expect(standings.size).toBe(2)
+    const standings = await fetchConstructorStandings(2025, 23)
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://api.jolpi.ca/ergast/f1/2025/23/constructorStandings.json')
+    expect(standings.round).toBe(23)
+    expect(standings.totalPoints).toBe(1150)
+    expect(standings.positions.get('RED_BULL')).toBe(1)
+    expect(standings.positions.get('MCLAREN')).toBe(2)
+    expect(standings.positions.size).toBe(2)
   })
 
-  it('StandingsLists vide → Map vide (pas de throw)', async () => {
+  it('StandingsLists vide → Map vide et manche inconnue (pas de throw)', async () => {
     mockFetch({ MRData: { StandingsTable: { StandingsLists: [] } } })
-    const standings = await fetchConstructorStandings(2025)
-    expect(standings.size).toBe(0)
+    const standings = await fetchConstructorStandings(2025, 1)
+    expect(standings.positions.size).toBe(0)
+    expect(standings.round).toBeNull()
   })
 })
 

@@ -1,79 +1,34 @@
 import 'server-only'
-import { fetchDriverStandings, fetchConstructorStandings } from '@/lib/f1/jolpica'
-import { getAllSeasonPredictions } from '@/lib/data/season-predictions'
-import { getActiveLeagues, getLeagueMembers } from '@/lib/data/leagues'
-import { upsertSeasonScores } from '@/lib/data/scores'
-import { computeSeasonScore } from '@/lib/scoring/season-score'
 import { getCurrentSeason, isCronAuthorized } from '@/lib/api/cron'
+import { closeSeason, type SeasonClosureOutcome } from '@/lib/season/close-season'
+
+// Recalcul MANUEL de la fin de saison (WDC/WCC + push champion). Le cron de scoring
+// le fait tout seul une fois tous les GP finalisés (#268) : cette route sert à
+// forcer un recalcul, par exemple après une correction des classements officiels.
+// Le push champion n'est jamais renvoyé (dédup par ligue et par saison).
+// `?season=YYYY` cible une saison passée (ex. correction FIA en janvier).
+const HTTP_STATUS: Record<SeasonClosureOutcome['status'], number> = {
+  'closed':                200,
+  'already-closed':        200, // jamais renvoyé ici (force), gardé pour l'exhaustivité
+  'quiet-hours':           200, // idem
+  'no-calendar':           404,
+  'gps-pending':           409, // un GP n'est pas encore finalisé : classement de ligue pas définitif
+  'standings-unavailable': 503,
+  'standings-stale':       503, // Jolpica n'a pas encore intégré la dernière course
+}
 
 // Accepte GET (crons Vercel) et POST (cron-job.org, curl manuel).
-// À déclencher une fois par saison après publication des résultats officiels WDC/WCC.
 async function handler(request: Request): Promise<Response> {
   if (!isCronAuthorized(request)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const season = getCurrentSeason()
+  const seasonParam = new URL(request.url).searchParams.get('season')
+  const season = seasonParam && /^\d{4}$/.test(seasonParam) ? Number(seasonParam) : getCurrentSeason()
 
   try {
-    const [driverStandings, constructorStandings, wdcPredictions, wccPredictions, leagues] =
-      await Promise.all([
-        fetchDriverStandings(season),
-        fetchConstructorStandings(season),
-        getAllSeasonPredictions(season, 'wdc'),
-        getAllSeasonPredictions(season, 'wcc'),
-        getActiveLeagues(season),
-      ])
-
-    // Garde-fou : classements officiels indisponibles (mauvaise année via F1_SEASON,
-    // saison non terminée, incident Jolpica). Sans ça, computeSeasonScore ne trouverait
-    // aucune position → scores à 0 écrasant season_scores, masqués derrière un 200.
-    // WDC et WCC coexistent toujours en fin de saison : si l'un OU l'autre est vide,
-    // c'est une anomalie — on refuse d'écrire des zéros sur ce championnat.
-    if (driverStandings.size === 0 || constructorStandings.size === 0) {
-      return Response.json({ error: 'Classements officiels indisponibles' }, { status: 503 })
-    }
-
-    let leaguesScored = 0
-
-    for (const leagueId of leagues) {
-      // N+1 assumé : 1 requête membres par ligue. Volume faible (membres × ligues
-      // actives), exécuté hors ligne sur une route déclenchée une fois par saison —
-      // même pattern que /api/scores/trigger. Pas d'optimisation prématurée ici.
-      const members = await getLeagueMembers(leagueId, season)
-      if (members.length === 0) continue
-
-      const rows = members.map((userId) => {
-        const wdcEntries = wdcPredictions.get(userId) ?? []
-        const wccEntries = wccPredictions.get(userId) ?? []
-
-        const wdc = wdcEntries.length > 0
-          ? computeSeasonScore(wdcEntries, driverStandings)
-          : { score: 0, bonus: 0 }
-        const wcc = wccEntries.length > 0
-          ? computeSeasonScore(wccEntries, constructorStandings)
-          : { score: 0, bonus: 0 }
-
-        return {
-          userId,
-          wdcScore: wdc.score,
-          wdcBonus: wdc.bonus,
-          wccScore: wcc.score,
-          wccBonus: wcc.bonus,
-        }
-      })
-
-      await upsertSeasonScores(leagueId, season, rows)
-      leaguesScored++
-    }
-
-    // Compteurs globaux (toutes ligues confondues), pas par ligue scorée — métriques
-    // de contrôle pour vérifier que les prédictions ont bien été chargées.
-    return Response.json({
-      leaguesScored,
-      totalWdcPredictions: wdcPredictions.size,
-      totalWccPredictions: wccPredictions.size,
-    })
+    const outcome = await closeSeason(season, { force: true })
+    return Response.json({ season, ...outcome }, { status: HTTP_STATUS[outcome.status] })
   } catch (error) {
     console.error('[api/scores/season]', error)
     return Response.json({ error: 'Internal error' }, { status: 500 })

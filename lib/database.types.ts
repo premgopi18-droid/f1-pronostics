@@ -309,6 +309,32 @@ export type Database = {
           },
         ]
       }
+      league_champion_notifications: {
+        Row: {
+          league_id: string
+          notified_at: string
+          season: number
+        }
+        Insert: {
+          league_id: string
+          notified_at?: string
+          season: number
+        }
+        Update: {
+          league_id?: string
+          notified_at?: string
+          season?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "league_champion_notifications_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       league_members: {
         Row: {
           id: string
@@ -560,6 +586,21 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      season_closures: {
+        Row: {
+          closed_at: string
+          season: number
+        }
+        Insert: {
+          closed_at?: string
+          season: number
+        }
+        Update: {
+          closed_at?: string
+          season?: number
+        }
+        Relationships: []
       }
       season_predictions: {
         Row: {

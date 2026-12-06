@@ -1,8 +1,9 @@
 import 'server-only'
 import webpush from 'web-push'
 import { createServiceClient } from '@/lib/supabase'
+import { fetchAllPaged } from '@/lib/data/fetch-all-paged'
 
-interface PushPayload {
+export interface PushPayload {
   title: string
   body:  string
   url:   string
@@ -53,33 +54,14 @@ async function deliverToSubs(
   )
 }
 
-// PostgREST plafonne le nombre de lignes renvoyées par requête (souvent 1000). Pour les
-// envois de masse (broadcast, imminence, annonces), on lit donc les lignes par pages
-// successives jusqu'à épuisement — sinon les abonnés au-delà du plafond seraient
-// SILENCIEUSEMENT ignorés (aucune erreur, juste un envoi tronqué).
-const PAGE_SIZE = 1000
+// Les envois de masse (broadcast, imminence, annonces) lisent les abonnés par pages
+// (`fetchAllPaged`) : au-delà du plafond PostgREST, ils seraient SILENCIEUSEMENT
+// ignorés. Une erreur de lecture lève au lieu de passer pour « aucun abonné » (#268).
 
 // Taille de lot du filtre `.in('user_id', …)` : borne la longueur de l'URL PostgREST
 // quand la liste d'utilisateurs opt-in devient grande (nécessaire dès qu'on pagine
 // les profils au-delà d'une page).
 const USER_ID_BATCH_SIZE = 300
-
-// Lit TOUTES les lignes d'une requête paginable, page par page. `page` doit reconstruire
-// la requête à chaque appel (filtres inclus), appliquer un `.order()` sur une colonne
-// STABLE et UNIQUE (sinon des lignes pourraient être sautées/dupliquées entre pages) puis
-// `.range(from, to)`.
-async function fetchAllPaged<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null }>,
-): Promise<T[]> {
-  const rows: T[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data } = await page(from, from + PAGE_SIZE - 1)
-    if (!data || data.length === 0) break
-    rows.push(...data)
-    if (data.length < PAGE_SIZE) break
-  }
-  return rows
-}
 
 type RawRow = Record<string, unknown>
 
@@ -102,14 +84,14 @@ async function fetchSubscriptionsForUsers(userIds: string[]) {
     const batchRows = await fetchAllPaged<RawRow>((from, to) =>
       supabase
         .from('push_subscriptions')
-        .select('endpoint, p256dh, auth_key')
+        .select('user_id, endpoint, p256dh, auth_key')
         .in('user_id', batch)
         .order('endpoint')
         .range(from, to),
     )
     rows.push(...batchRows)
   }
-  return toSubscriptionRows(rows)
+  return toSubscriptionRows(rows).map((sub, index) => ({ ...sub, userId: rows[index].user_id as string }))
 }
 
 export async function sendPushToAll(payload: PushPayload): Promise<void> {
@@ -169,4 +151,18 @@ export async function sendAnnouncement(payload: PushPayload): Promise<void> {
 export async function sendPushToUser(userId: string, payload: PushPayload): Promise<void> {
   if (!configureVapid()) return
   await deliverToSubs(await fetchSubscriptionsForUsers([userId]), payload)
+}
+
+// Push PERSONNALISÉ : chaque utilisateur reçoit son propre payload (ex. annonce du
+// champion de ligue, #268). Une seule lecture des abonnements pour tout le lot, au
+// lieu d'une requête par utilisateur avec des `sendPushToUser` successifs.
+export async function sendPushToUsers(payloadByUser: ReadonlyMap<string, PushPayload>): Promise<void> {
+  if (!configureVapid()) return
+  const subsByUser = new Map<string, Awaited<ReturnType<typeof fetchSubscriptionsForUsers>>>()
+  for (const sub of await fetchSubscriptionsForUsers([...payloadByUser.keys()])) {
+    subsByUser.set(sub.userId, [...(subsByUser.get(sub.userId) ?? []), sub])
+  }
+  await Promise.all(
+    [...payloadByUser].map(([userId, payload]) => deliverToSubs(subsByUser.get(userId) ?? [], payload)),
+  )
 }

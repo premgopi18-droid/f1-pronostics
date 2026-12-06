@@ -223,22 +223,36 @@ Tous les jobs utilisent la méthode **POST** avec le header `x-cron-secret: <CRO
 
 **Idempotent** : les UPSERT et les checks `IS NULL` sur `results_confirmed_at` / `scoring_finalized_at` rendent chaque appel safe.
 
+**Phase 3 — Clôture de saison (#268)** : à chaque appel, `closeSeason` (`lib/season/close-season.ts`) vérifie si la saison est à clôturer. C'est un no-op (1 à 2 lectures légères, aucun appel Jolpica) tant qu'un GP n'est pas finalisé, puis une fois la saison clôturée. Le champ `seasonClosure` de la réponse donne l'état :
+- `deferred` : ce run a finalisé un GP, la clôture part au passage suivant (run plus léger, pas de risque de coupure à 60 s entre le claim et l'envoi du push) ;
+- `gps-pending` : un GP n'est pas encore finalisé ;
+- `quiet-hours` : nuit à Paris (00 h – 8 h), réessai au matin ;
+- `standings-stale` : Jolpica n'intègre pas encore la dernière course (total de points identique à la manche précédente), réessai au passage suivant, avec un `console.warn` ;
+- `standings-unavailable` : classement vide, réessai, avec un `console.warn` ;
+- `closed`, `already-closed` ;
+- `error` : loguée, sans faire échouer le reste du run.
+
+⚠️ Le trigger ne regarde que la saison courante (`getCurrentSeason()`). Une saison pas encore clôturée au 1er janvier (sans `F1_SEASON` épinglé) doit être finie à la main avec `?season=YYYY` (voir ci-dessous).
+
 ### `POST /api/scores/season`
 
-Calcule les scores WDC/WCC de fin de saison pour tous les membres de toutes les ligues actives.
+Clôture de saison : scores WDC/WCC pour tous les membres de toutes les ligues, push « champion » par ligue, marqueur `season_closures`. **Automatique depuis #268** via le trigger. Cette route ne sert plus qu'à **forcer un recalcul** (par exemple après une correction des classements officiels).
 
-1. Récupère les classements officiels WDC et WCC depuis Jolpica (`/driverStandings`, `/constructorStandings`).
-2. Récupère toutes les prédictions saison des utilisateurs (`season_predictions`).
-3. Pour chaque ligue et chaque membre : applique `computeSeasonScore` (barème Δ=0→8, Δ=1→3, Δ=2→1, bonus podium +15).
-4. Upsert dans `season_scores` — le total s'ajoute automatiquement au classement de la ligue.
+`?season=YYYY` cible une saison passée (par défaut : la saison courante). Pas de pause la nuit : l'appel manuel est délibéré.
 
-**À déclencher manuellement une seule fois**, après publication des résultats officiels WDC/WCC en fin de saison (généralement le lendemain du dernier GP).
+1. Vérifie que tous les GP non annulés de la saison sont finalisés (`scoring_finalized_at`).
+2. Récupère les classements officiels WDC et WCC de la dernière manche **et** de la précédente depuis Jolpica, sans cache Next.js (sinon la réponse d'avant la correction serait resservie). Vérifie que la manche annoncée est la bonne et que le total de points a augmenté. Le `round` seul ne suffit pas : Jolpica annonce la nouvelle manche avant d'y ajouter les points.
+3. Pour chaque ligue et chaque membre : applique `computeSeasonScore` (barème Δ=0→8, Δ=1→3, Δ=2→1, bonus podium +15) et upsert dans `season_scores`.
+4. Annonce le champion de chaque ligue (push dédoublonné par `league_champion_notifications` : jamais renvoyé lors d'un recalcul).
+5. Pose le marqueur `season_closures`.
 
-**Idempotent** : peut être rappelé sans effet de bord (UPSERT sur `user_id, league_id, season`).
+**Idempotent** : UPSERT sur `user_id, league_id, season`, push dédoublonné.
 
-Retourne : `{ "leaguesScored": 3, "totalWdcPredictions": 18, "totalWccPredictions": 15 }` (compteurs de prédictions globaux, toutes ligues confondues).
-
-Renvoie `503` si les classements officiels sont indisponibles (mauvaise année, saison non terminée, incident Jolpica) — évite d'écraser `season_scores` avec des zéros.
+Retourne `200` avec `{ "status": "closed", "leaguesScored": 3, "championsAnnounced": 3, "totalWdcPredictions": 18, "totalWccPredictions": 15 }`. Sinon, sans rien écrire :
+- `409` `gps-pending` : un GP n'est pas encore finalisé ;
+- `503` `standings-unavailable` : classements officiels vides (mauvaise année, incident Jolpica) ;
+- `503` `standings-stale` : Jolpica n'a pas encore intégré la dernière manche ;
+- `404` `no-calendar` : aucun GP pour la saison.
 
 ---
 
@@ -255,7 +269,7 @@ curl -X POST https://votre-domaine.vercel.app/api/f1/sync \
 curl -X POST https://votre-domaine.vercel.app/api/scores/trigger \
   -H "x-cron-secret: <CRON_SECRET>"
 
-# Scoring saison WDC/WCC (une seule fois en fin de saison)
+# Recalcul forcé de la fin de saison (normalement automatique, #268)
 curl -X POST https://votre-domaine.vercel.app/api/scores/season \
   -H "x-cron-secret: <CRON_SECRET>"
 ```
@@ -271,7 +285,7 @@ curl -X POST http://localhost:3000/api/f1/sync \
 Les routes retournent un JSON avec le nombre d'opérations effectuées :
 - Sync : `{ "gps": 24, "sessionsConfirmed": 2 }`
 - Trigger : `{ "sessionsScored": 1, "gpsFinalized": 0 }`
-- Season : `{ "leaguesScored": 3, "totalWdcPredictions": 18, "totalWccPredictions": 15 }`
+- Season : `{ "status": "closed", "leaguesScored": 3, "championsAnnounced": 3, "totalWdcPredictions": 18, "totalWccPredictions": 15 }`
 
 ---
 

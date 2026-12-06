@@ -72,10 +72,18 @@ export function finalizationDeadline(raceStartsAt: string, raceConfirmedAt: stri
     new Date(raceStartsAt).getTime() + GP_FINALIZATION_DELAY_MS,
     raceConfirmedAt ? new Date(raceConfirmedAt).getTime() + RACE_CONFIRMATION_REVISION_DELAY_MS : 0,
   )
-  const localHour = new Date(earliest + timeZoneOffsetMs(FINALIZATION_TIME_ZONE, earliest)).getUTCHours()
-  return localHour < FINALIZATION_EARLIEST_LOCAL_HOUR
+  return isQuietHour(earliest)
     ? nextLocalHourAfter(earliest, FINALIZATION_TIME_ZONE, FINALIZATION_EARLIEST_LOCAL_HOUR)
     : earliest
+}
+
+/**
+ * Nuit à Paris (entre minuit et 8 h) : aucun push de fin de GP ou de fin de
+ * saison ne part sur ce créneau.
+ */
+export function isQuietHour(instant: number): boolean {
+  const localHour = new Date(instant + timeZoneOffsetMs(FINALIZATION_TIME_ZONE, instant)).getUTCHours()
+  return localHour < FINALIZATION_EARLIEST_LOCAL_HOUR
 }
 
 export function isGPReadyToFinalize(raceStartsAt: string, raceConfirmedAt: string | null, now: number): boolean {

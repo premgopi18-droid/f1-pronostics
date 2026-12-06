@@ -588,6 +588,17 @@ export const fr = {
     unsupported: "Notifications push non supportées sur cet appareil.",
     denied: "Notifications bloquées dans les réglages de ton navigateur.",
   },
+  // Push « champion de ligue » en fin de saison (#268) — un message par destinataire.
+  championPush: {
+    soloWinnerTitle:   "🏆 Tu remportes {league} !",
+    soloWinnerBody:    "Saison {season} bouclée avec {points} pts. Bravo !",
+    sharedWinnerTitle: "🏆 Titre partagé dans {league} !",
+    sharedWinnerBody:  "Égalité parfaite avec {others} : {points} pts et autant de positions exactes.",
+    soloOtherTitle:    "🏆 {champion} remporte {league}",
+    sharedOtherTitle:  "🏆 {champions} se partagent {league}",
+    otherBody:         "Saison {season} bouclée : {points} pts, {gap} pts devant toi. Vois le classement final.",
+    otherBodyTieBreak: "Saison {season} bouclée : {points} pts comme toi, mais plus de positions exactes. Vois le classement final.",
+  },
   whatsNew: {
     title: "Nouveautés",
     back: "Profil",

@@ -57,6 +57,12 @@ export async function markChampionRevealSeen(
     return { error: 'serverError' }
   }
 
+  // Le « déjà vu » change la carte Palmarès de la page ligue ET l'ouverture automatique
+  // de l'animation sur le palmarès : tout le cache client est purgé (convention, cf.
+  // docs/architecture.md). Next 16.2.9 re-rend de toute façon la page affichée après
+  // n'importe quel revalidatePath dans une Server Action (TODO dans revalidate.js), une
+  // revalidation ciblée n'éviterait donc pas le rechargement du palmarès (#275).
+  // L'animation survit à ce rechargement (état initialisé une seule fois).
   revalidateAfterMutation()
   return {}
 }

@@ -2,6 +2,7 @@ import { ChevronDown, Trophy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatNameList, t } from '@/lib/i18n'
 import type { HonourEntry, SeasonOutcome } from '@/lib/leagues/palmares'
+import { sportingPositions } from '@/lib/leagues/standings'
 import { MemberAvatar, PALMARES_ICON_SIZE } from './palmares-ui'
 
 /** Avatar des lignes de saison, du classement déplié et du tableau d'honneur (px). */
@@ -24,6 +25,8 @@ export function SeasonList({
       {seasons.map((outcome, index) => {
         const isShared = outcome.champions.length > 1
         const championIds = new Set(outcome.champions.map((champion) => champion.user_id))
+        // Place sportive (#275) : une égalité parfaite partage la même place.
+        const positions = sportingPositions(outcome.standings)
         const leader = outcome.champions[0] ?? outcome.standings[0]
         let detail = t('palmares.seasonSolo')
         if (isShared) detail = t('palmares.seasonShared', { count: outcome.champions.length })
@@ -48,7 +51,7 @@ export function SeasonList({
             </summary>
 
             <ol className="flex flex-col gap-1 px-3 pb-3" aria-label={t('palmares.seasonStandingsLabel', { season: outcome.season })}>
-              {outcome.standings.map((standing, position) => (
+              {outcome.standings.map((standing, index) => (
                 <li
                   key={standing.user_id}
                   className={cn(
@@ -56,7 +59,7 @@ export function SeasonList({
                     standing.user_id === currentUserId && 'bg-accent-soft',
                   )}
                 >
-                  <span className="w-5 shrink-0 text-right font-numeric tabular-nums text-text-muted">{position + 1}</span>
+                  <span className="w-5 shrink-0 text-right font-numeric tabular-nums text-text-muted">{positions[index]}</span>
                   <MemberAvatar profile={standing.profile} size={STANDING_ROW_AVATAR} />
                   <span className="min-w-0 flex-1 truncate text-foreground">
                     {standing.user_id === currentUserId ? t('compare.toi') : standing.profile.pseudo}

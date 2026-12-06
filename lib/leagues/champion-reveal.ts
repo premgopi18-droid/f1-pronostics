@@ -1,7 +1,7 @@
 import { formatNameList, t } from '@/lib/i18n'
 import { FROM_PUSH_VALUE } from './champions'
 import type { SeasonOutcome } from './palmares'
-import type { Standing } from './standings'
+import { sportingPositions, type Standing } from './standings'
 
 // Animation « révélation du champion » (#270) — logique pure : quand la jouer,
 // quoi y écrire, et son minutage. Le composant client ne fait que l'afficher.
@@ -108,6 +108,8 @@ export function buildRevealCopy(
   const { season, champions, standings, runnerUp, margin } = outcome
   const isShared = champions.length > 1
   const points = champions[0].total
+  // Places sportives : deux joueurs à égalité parfaite partagent la même place (#275).
+  const positions = sportingPositions(standings)
   const viewerIndex = standings.findIndex((standing) => standing.user_id === viewerId)
   const isViewerChampion = champions.some((champion) => champion.user_id === viewerId)
 
@@ -131,16 +133,17 @@ export function buildRevealCopy(
     else subtitle = t('championReveal.subChampion', { points, margin, pseudo: runnerUp.profile.pseudo })
   } else if (viewerIndex >= 0) {
     const gap = points - standings[viewerIndex].total
+    const rank = positions[viewerIndex]
     subtitle = gap === 0
-      ? t('championReveal.subOtherTieBreak', { rank: viewerIndex + 1 })
-      : t('championReveal.subOther', { rank: viewerIndex + 1, gap })
+      ? t('championReveal.subOtherTieBreak', { rank })
+      : t('championReveal.subOther', { rank, gap })
   } else {
     subtitle = t('championReveal.subSpectator', { points })
   }
 
   const championIds = new Set(champions.map((champion) => champion.user_id))
   const chasers = standings
-    .map((standing, index) => ({ standing, position: index + 1 }))
+    .map((standing, index) => ({ standing, position: positions[index] }))
     .filter(({ standing }) => !championIds.has(standing.user_id))
     .slice(0, REVEAL_CHASER_COUNT)
 

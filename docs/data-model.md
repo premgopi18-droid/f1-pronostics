@@ -576,6 +576,22 @@ Claim atomique du push « champion de ligue » (#268) : une ligne par ligue et p
 
 ---
 
+### `league_season_champions`
+
+Champion(s) de chaque ligue pour chaque saison terminée (#269). Écrit par la clôture de saison (`closeSeason`, service_role) à partir du classement final, avant le push champion. Plusieurs lignes pour une même ligue et une même saison = co-champions. Un recalcul (`/api/scores/season`) remplace les lignes de la saison. Sert à la carte « Palmarès » de la page ligue (champion en titre, nombre de titres) sans recalculer les classements de toutes les saisons.
+
+| Colonne | Type | Notes |
+|---|---|---|
+| league_id | UUID FK → leagues | `ON DELETE CASCADE` |
+| season | INTEGER | |
+| user_id | UUID FK → profiles | `ON DELETE CASCADE` |
+
+**Contrainte :** PRIMARY KEY (league_id, season, user_id)
+
+**RLS :** lecture par les membres de la ligue (`is_member_of_league`), comme `scores` et `season_scores`. Écriture réservée à `service_role` (grants retirés à `anon` / `authenticated`).
+
+---
+
 ## Leaderboard (requête, pas de table)
 
 Le classement est calculé à la volée. `exact_positions` est lu depuis la colonne dédiée sur `scores` — pas de recalcul depuis le breakdown JSONB.
@@ -691,7 +707,7 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 
 ---
 
-## Récapitulatif des 23 tables
+## Récapitulatif des 24 tables
 
 | # | Table | Domaine |
 |---|---|---|
@@ -718,3 +734,4 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 | 21 | `season_scores` | Scores |
 | 22 | `season_closures` | Scores |
 | 23 | `league_champion_notifications` | Scores |
+| 24 | `league_season_champions` | Scores |

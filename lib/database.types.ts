@@ -335,6 +335,39 @@ export type Database = {
           },
         ]
       }
+      league_season_champions: {
+        Row: {
+          league_id: string
+          season: number
+          user_id: string
+        }
+        Insert: {
+          league_id: string
+          season: number
+          user_id: string
+        }
+        Update: {
+          league_id?: string
+          season?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "league_season_champions_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "league_season_champions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       league_members: {
         Row: {
           id: string

@@ -10,6 +10,7 @@ import {
   getSeasonTotals,
   isSeasonClosed,
   markSeasonClosed,
+  replaceLeagueSeasonChampions,
   type LeagueRoster,
 } from '@/lib/data/season-closure'
 import {
@@ -121,7 +122,14 @@ export async function closeSeason(
     ),
   )
 
-  const championsAnnounced = await announceChampions(season, rosters)
+  // Champions de chaque ligue, d'après le classement final (points WDC/WCC compris) :
+  // mémorisés pour le palmarès (#269), puis annoncés (#268).
+  const championsByLeague = await computeChampions(season, rosters)
+  await Promise.all(
+    [...championsByLeague].map(([leagueId, championIds]) =>
+      replaceLeagueSeasonChampions(leagueId, season, championIds)),
+  )
+  const championsAnnounced = await announceChampions(season, rosters, championsByLeague)
 
   // Marqueur en dernier : si une étape plante, le run suivant reprend tout. Le
   // calcul est idempotent (UPSERT) et le push champion dédoublonné par ligue.
@@ -144,23 +152,34 @@ async function fetchChampionship(season: number, round: number): Promise<Champio
   return { drivers, constructors }
 }
 
-async function announceChampions(
+/** Champion(s) de chaque ligue (ids), liste vide si personne n'a marqué. */
+async function computeChampions(
   season:  number,
   rosters: ReadonlyMap<string, LeagueRoster>,
-): Promise<number> {
-  // Sans VAPID, aucun push ne peut partir : ne pas brûler les claims.
-  if (!isPushConfigured() || rosters.size === 0) return 0
-
+): Promise<Map<string, string[]>> {
+  if (rosters.size === 0) return new Map()
   const [scoreRows, totals] = await Promise.all([
     getSeasonScoreRows(season),
     getSeasonTotals(season),
   ])
+  return new Map([...rosters].map(([leagueId, roster]) => {
+    const standings = buildStandings(roster.members, scoreRows.get(leagueId) ?? [], totals.get(leagueId) ?? [])
+    return [leagueId, selectChampions(standings).map((champion) => champion.user_id)]
+  }))
+}
+
+async function announceChampions(
+  season:            number,
+  rosters:           ReadonlyMap<string, LeagueRoster>,
+  championsByLeague: ReadonlyMap<string, readonly string[]>,
+): Promise<number> {
+  // Sans VAPID, aucun push ne peut partir : ne pas brûler les claims.
+  if (!isPushConfigured()) return 0
 
   let announced = 0
   for (const [leagueId, roster] of rosters) {
     // Ligue où personne n'a marqué : pas de champion, rien à annoncer.
-    const standings = buildStandings(roster.members, scoreRows.get(leagueId) ?? [], totals.get(leagueId) ?? [])
-    if (selectChampions(standings).length === 0) continue
+    if ((championsByLeague.get(leagueId) ?? []).length === 0) continue
     // Destinataires lus AVANT le claim : une lecture en échec lève sans brûler le
     // claim (le run suivant réessaie). Puis claim avant envoi : jamais deux annonces.
     const send = await prepareGroupPush(roster.members.map((member) => member.user_id))

@@ -16,6 +16,7 @@ vi.mock('@/lib/data/season-closure', () => ({
   getSeasonTotals:           vi.fn(),
   isSeasonClosed:            vi.fn(),
   markSeasonClosed:          vi.fn(),
+  replaceLeagueSeasonChampions: vi.fn(),
 }))
 vi.mock('@/lib/push/send', () => ({
   isPushConfigured: vi.fn(),
@@ -34,6 +35,7 @@ import {
   getSeasonTotals,
   isSeasonClosed,
   markSeasonClosed,
+  replaceLeagueSeasonChampions,
   type LeagueRoster,
 } from '@/lib/data/season-closure'
 import { isPushConfigured, prepareGroupPush } from '@/lib/push/send'
@@ -197,7 +199,7 @@ describe('closeSeason — clôture', () => {
     expect(send).toHaveBeenCalledWith({
       title: '🏁 Les Pole Sitters : la saison 2026 est bouclée !',
       body:  expect.any(String),
-      url:   '/leagues/league-a',
+      url:   '/leagues/league-a/palmares?from=push',
     })
 
     // Ordre : lecture des abonnés → claim → envoi → marqueur.
@@ -242,10 +244,19 @@ describe('closeSeason — clôture', () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('forcée'))
   })
 
-  it('VAPID absent → points écrits, aucun claim brûlé', async () => {
+  it('mémorise le ou les champions de chaque ligue pour le palmarès, avant l’annonce', async () => {
+    await closeSeason(SEASON, { now: DAYTIME })
+    expect(replaceLeagueSeasonChampions).toHaveBeenCalledWith('league-a', SEASON, ['lea'])
+    // Ligue dormante : aucune ligne (et les éventuelles lignes d'un calcul précédent sont effacées).
+    expect(replaceLeagueSeasonChampions).toHaveBeenCalledWith('league-b', SEASON, [])
+    const order = (mock: unknown) => vi.mocked(mock as () => void).mock.invocationCallOrder[0]
+    expect(order(replaceLeagueSeasonChampions)).toBeLessThan(order(claimChampionNotification))
+  })
+
+  it('VAPID absent → points et champions écrits, aucun claim brûlé', async () => {
     vi.mocked(isPushConfigured).mockReturnValue(false)
     expect(await closeSeason(SEASON, { now: DAYTIME })).toMatchObject({ status: 'closed', championsAnnounced: 0 })
-    expect(getSeasonScoreRows).not.toHaveBeenCalled()
+    expect(replaceLeagueSeasonChampions).toHaveBeenCalledWith('league-a', SEASON, ['lea'])
     expect(claimChampionNotification).not.toHaveBeenCalled()
     expect(markSeasonClosed).toHaveBeenCalled()
   })
@@ -253,6 +264,16 @@ describe('closeSeason — clôture', () => {
   it('échec en cours de route → pas de marqueur, le run suivant reprend', async () => {
     vi.mocked(upsertSeasonScores).mockRejectedValue(new Error('db down'))
     await expect(closeSeason(SEASON, { now: DAYTIME })).rejects.toThrow('db down')
+    expect(markSeasonClosed).not.toHaveBeenCalled()
+  })
+})
+
+describe('closeSeason — mémorisation des champions', () => {
+  it('échec d’écriture des champions → ni claim, ni push, ni marqueur : le run suivant reprend', async () => {
+    vi.mocked(replaceLeagueSeasonChampions).mockRejectedValue(new Error('champions down'))
+    await expect(closeSeason(SEASON, { now: DAYTIME })).rejects.toThrow('champions down')
+    expect(claimChampionNotification).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
     expect(markSeasonClosed).not.toHaveBeenCalled()
   })
 })

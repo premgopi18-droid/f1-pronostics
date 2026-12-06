@@ -43,11 +43,11 @@ describe('selectChampions', () => {
 describe('buildChampionPush', () => {
   const push = buildChampionPush({ id: 'league-1', name: 'Les Pole Sitters' }, 2026)
 
-  it('annonce la fin de saison de la ligue et ouvre la page ligue', () => {
+  it('annonce la fin de saison de la ligue et ouvre son palmarès (depuis le push)', () => {
     expect(push).toEqual({
       title: '🏁 Les Pole Sitters : la saison 2026 est bouclée !',
       body:  'Le champion est connu. Ouvre vite pour découvrir qui l\'emporte 🏆',
-      url:   '/leagues/league-1',
+      url:   '/leagues/league-1/palmares?from=push',
     })
   })
 

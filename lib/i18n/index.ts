@@ -1,4 +1,12 @@
 import { fr } from "./fr";
+import { DISPLAY_LOCALE } from "@/lib/dates";
+
+const nameListFormat = new Intl.ListFormat(DISPLAY_LOCALE, { style: "long", type: "conjunction" });
+
+/** « Léa », « Léa et Karim », « Léa, Karim et Nina » — liste de noms dans la locale d'affichage. */
+export function formatNameList(names: readonly string[]): string {
+  return nameListFormat.format(names);
+}
 
 /** Forme du catalogue de messages (dérivée de la locale FR). */
 export type Messages = typeof fr;

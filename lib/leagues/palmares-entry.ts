@@ -18,17 +18,22 @@ export interface PalmaresEntrySummary {
     /** Titres du champion en titre, toutes saisons confondues ; null si titre partagé. */
     titles:          number | null
   } | null
-  /** La dernière saison terminée est la saison courante : la fin de saison vient d'avoir lieu. */
-  justEnded: boolean
+  /**
+   * Carte dorée + « Nouveau » : la saison courante vient de se terminer et
+   * l'animation du champion n'a pas encore été vue en entrant par l'app (#270).
+   */
+  isNew: boolean
 }
 
 export function summarizePalmaresEntry(
   rows:          readonly SeasonChampionRow[],
   currentSeason: number,
+  /** Animation du champion à découvrir en entrant par l'app : saison jouée, pas encore vue (#270). */
+  revealPendingFromApp: boolean,
 ): PalmaresEntrySummary {
   const seasons = [...new Set(rows.map((row) => row.season))].sort((a, b) => b - a)
   const latestSeason = seasons[0]
-  if (latestSeason === undefined) return { closedSeasons: 0, latest: null, justEnded: false }
+  if (latestSeason === undefined) return { closedSeasons: 0, latest: null, isNew: false }
 
   const champions = rows.filter((row) => row.season === latestSeason)
   const titles = champions.length === 1
@@ -42,6 +47,6 @@ export function summarizePalmaresEntry(
       championPseudos: champions.map((champion) => champion.pseudo).sort((a, b) => a.localeCompare(b)),
       titles,
     },
-    justEnded: latestSeason === currentSeason,
+    isNew: latestSeason === currentSeason && revealPendingFromApp,
   }
 }

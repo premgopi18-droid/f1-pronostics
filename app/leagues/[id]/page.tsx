@@ -13,6 +13,7 @@ import { LeaderboardRealtime } from './leaderboard-realtime'
 import { ReadinessSection } from './readiness-section'
 import { PalmaresEntryCard } from './palmares-entry-card'
 import { summarizePalmaresEntry } from '@/lib/leagues/palmares-entry'
+import type { RevealTrigger } from '@/lib/leagues/champion-reveal'
 import { buildStandings } from '@/lib/leagues/standings'
 import { ItemBubble } from '@/app/components/item-bubble'
 import { GP_ITEM_TYPES, type GpItemType } from '@/lib/leagues/league-list'
@@ -39,6 +40,7 @@ export default async function LeaguePage({
     { data: myItems },
     { data: myScoreRows },
     { data: championRows },
+    { data: myPalmaresReveal },
   ] = await Promise.all([
     supabase
       .from('leagues')
@@ -93,6 +95,15 @@ export default async function LeaguePage({
       .from('league_season_champions')
       .select('season, user_id, profiles!user_id ( pseudo )')
       .eq('league_id', id),
+    // Animation du champion déjà vue en entrant par l'app → la carte perd son « Nouveau » (#270)
+    supabase
+      .from('champion_reveal_views')
+      .select('trigger')
+      .eq('league_id', id)
+      .eq('user_id', userId)
+      .eq('season', season)
+      .eq('trigger', 'palmares' satisfies RevealTrigger)
+      .maybeSingle(),
   ])
 
   if (!league) notFound()
@@ -219,6 +230,9 @@ export default async function LeaguePage({
               pseudo:  row.profiles?.pseudo ?? '?',
             })),
             season,
+            // À découvrir : saison jouée (points de fin de saison écrits à la clôture)
+            // et animation pas encore vue en entrant par l'app.
+            normalizedSeasonScores.some((row) => row.user_id === userId) && myPalmaresReveal === null,
           )}
         />
 

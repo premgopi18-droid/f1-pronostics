@@ -55,6 +55,10 @@
   --silver: #CBD5E1;
   --bronze: #D08B54;
 
+  /* Feux de départ F1 (révélation du champion, #270) — rouge FIXE : jamais repris
+     par les thèmes d'écurie, qui ne surchargent que primary/accent. */
+  --start-light: #E10600;
+
   /* États (couleur pleine + variante « soft » ~15% pour les badges) */
   --destructive: #EF4444;
   --destructive-foreground: #FFFFFF;
@@ -160,6 +164,7 @@
   --color-gold-soft: var(--gold-soft);
   --color-silver: var(--silver);
   --color-bronze: var(--bronze);
+  --color-start-light: var(--start-light);
 
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
@@ -238,6 +243,17 @@ body {
 @keyframes bx-light-pulse {
   0%, 100% { box-shadow: 0 0 6px 1px color-mix(in srgb, var(--destructive) 55%, transparent); }
   50% { box-shadow: 0 0 10px 3px color-mix(in srgb, var(--destructive) 85%, transparent); }
+}
+/* Révélation du champion (#270). Confettis : chaque pièce porte sa dérive (--bx-dx)
+   et sa rotation (--bx-rot) en variables inline. Coupés par les règles reduced-motion
+   (le composant ne les rend de toute façon pas dans ce cas). */
+@keyframes bx-confetti-fall {
+  0%   { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  100% { opacity: 0; transform: translate(var(--bx-dx), 110vh) rotate(var(--bx-rot)); }
+}
+@keyframes bx-flash {
+  from { opacity: 0.35; }
+  to   { opacity: 0; }
 }
 /* Tracé de circuit qui se dessine au chargement (stroke-dashoffset). Le path pose
    pathLength=1 + stroke-dasharray:1 : l'état de base (offset:0) est le tracé complet

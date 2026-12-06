@@ -17,7 +17,7 @@ const CHEVRON_ICON_SIZE = 18
  */
 export function PalmaresEntryCard({ leagueId, summary }: { leagueId: string; summary: PalmaresEntrySummary }) {
   const { latest } = summary
-  const isHighlighted = latest !== null && summary.justEnded
+  const isHighlighted = latest !== null && summary.isNew
 
   let title: string
   let subtitle: string

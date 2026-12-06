@@ -50,6 +50,45 @@ export type Database = {
         }
         Relationships: []
       }
+      champion_reveal_views: {
+        Row: {
+          league_id: string
+          season: number
+          seen_at: string
+          trigger: string
+          user_id: string
+        }
+        Insert: {
+          league_id: string
+          season: number
+          seen_at?: string
+          trigger: string
+          user_id: string
+        }
+        Update: {
+          league_id?: string
+          season?: number
+          seen_at?: string
+          trigger?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "champion_reveal_views_league_id_fkey"
+            columns: ["league_id"]
+            isOneToOne: false
+            referencedRelation: "leagues"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "champion_reveal_views_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       circuit_tracks: {
         Row: {
           circuit_name: string

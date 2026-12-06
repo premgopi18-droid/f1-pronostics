@@ -6,22 +6,38 @@ import { iconButtonVariants } from '@/app/ui/icon-button'
 import { getCurrentSeason } from '@/lib/api/cron'
 import { t } from '@/lib/i18n'
 import { buildPalmares } from '@/lib/leagues/palmares'
+import { FROM_PUSH_PARAM } from '@/lib/leagues/champions'
+import {
+  buildRevealCopy,
+  celebratedSeason,
+  isRevealEligible,
+  revealTriggerFromParam,
+  shouldAutoPlayReveal,
+} from '@/lib/leagues/champion-reveal'
 import { loadPalmaresData } from './palmares-data'
+import { ChampionReveal } from './champion-reveal'
 import { ChampionHero, RaceStrip, RunningHero } from './champion-hero'
 import { SeasonPodium } from './season-podium'
 import { HonourRoll, SeasonList } from './season-list'
 import { RecordsGrid } from './records-grid'
-import { PALMARES_ICON_SIZE, PalmaresSection } from './palmares-ui'
+import { PALMARES_ICON_SIZE, PALMARES_TITLE_ID, PalmaresSection } from './palmares-ui'
 
 /** Le tableau d'honneur n'a de sens qu'à partir de deux saisons terminées. */
 const MIN_SEASONS_FOR_HONOURS = 2
 
-export default async function PalmaresPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PalmaresPage({
+  params,
+  searchParams,
+}: {
+  params:       Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { id: leagueId } = await params
+  const trigger = revealTriggerFromParam((await searchParams)[FROM_PUSH_PARAM])
   const userId = (await headers()).get('x-user-id')!
   const currentSeason = getCurrentSeason()
 
-  const data = await loadPalmaresData(leagueId, currentSeason)
+  const data = await loadPalmaresData(leagueId, currentSeason, userId)
   // Ligue inconnue, ou dont l'utilisateur n'a jamais été membre (la RLS ne renvoie rien).
   if (!data || !data.input.members.some((member) => member.user_id === userId)) notFound()
 
@@ -37,6 +53,16 @@ export default async function PalmaresPage({ params }: { params: Promise<{ id: s
     ? view.honours.find((entry) => entry.userId === latest.champions[0].user_id)?.titles ?? null
     : null
 
+  // Animation du champion (#270) : même règle que la Server Action (isRevealEligible).
+  const revealSeason = celebratedSeason(latest?.season ?? null, currentSeason)
+  const showReveal = latest !== undefined && isRevealEligible({
+    season:               revealSeason,
+    championsRecorded:    data.currentSeasonChampionsRecorded,
+    viewerHasSeasonTotal: data.input.seasonTotals.some(
+      (row) => row.user_id === userId && row.season === revealSeason,
+    ),
+  })
+
   return (
     <main className="flex flex-1 flex-col px-page pt-2 pb-6">
       <div className="flex items-center gap-3 py-2">
@@ -44,7 +70,7 @@ export default async function PalmaresPage({ params }: { params: Promise<{ id: s
           <ChevronLeft size={PALMARES_ICON_SIZE.back} aria-hidden />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="font-display text-xl font-bold leading-tight text-foreground">{t('palmares.title')}</h1>
+          <h1 id={PALMARES_TITLE_ID} tabIndex={-1} className="font-display text-xl font-bold leading-tight text-foreground focus:outline-none">{t('palmares.title')}</h1>
           <p className="truncate text-xs text-text-secondary">{subtitle}</p>
         </div>
       </div>
@@ -87,6 +113,20 @@ export default async function PalmaresPage({ params }: { params: Promise<{ id: s
           <RecordsGrid records={view.records} />
         </PalmaresSection>
       </div>
+
+      {/* Rendu dès que la saison est célébrable (même déjà vue) : le composant garde son
+          état si la page est rafraîchie pendant l'animation. `autoPlay` décide s'il s'ouvre. */}
+      {showReveal && (
+        <ChampionReveal
+          autoPlay={shouldAutoPlayReveal(showReveal, trigger, data.seenRevealTriggers)}
+          leagueId={leagueId}
+          season={latest.season}
+          trigger={trigger}
+          champions={latest.champions}
+          copy={buildRevealCopy(latest, userId, { leagueName: data.leagueName, titles: latestChampionTitles })}
+          returnFocusId={PALMARES_TITLE_ID}
+        />
+      )}
     </main>
   )
 }

@@ -1,0 +1,94 @@
+import { describe, it, expect } from 'vitest'
+import { buildPersonalStatsPeriods, formatPersonalStats, type PersonalStatsLookups } from './personal-stats-view'
+import type { PersonalStats, PersonalStatsInput } from './personal-stats'
+
+const lookups: PersonalStatsLookups = {
+  driverName:  (code) => ({ VER: 'Verstappen', STR: 'Stroll' })[code] ?? code,
+  driverColor: () => '#3671C6',
+  teamName:    (code) => ({ RED_BULL: 'Red Bull' })[code] ?? code,
+  teamColor:   () => '#3671C6',
+  profile:     (userId) => ({ pseudo: userId === 'lea' ? 'Léa-GP' : '?', avatarKey: null, avatarUrl: null }),
+}
+
+const EMPTY: PersonalStats = {
+  bestGp: null, bestDriver: null, bestTeam: null, worstDriver: null, worstTeam: null, enemy: null, adversary: null,
+}
+
+/** Espaces insécables d'Intl (milliers, signes) ramenés à des espaces simples. */
+const plain = (text: string | null | undefined) => text?.replace(/[  ]/g, ' ')
+
+describe('formatPersonalStats', () => {
+  it('meilleur GP : séances dans l’ordre puis l’effet des items, signé', () => {
+    const view = formatPersonalStats({
+      ...EMPTY,
+      bestGp: {
+        gpId: 'bak', gpName: 'Bakou', season: 2027, points: 101, itemPoints: 8,
+        bySession: [{ type: 'qualifying', points: 41 }, { type: 'race', points: 52 }],
+      },
+    }, lookups)
+    expect(view.bestGp).toEqual({ title: 'Bakou 2027', points: '101', detail: 'Qualifs 41 · Course 52 · items +8' })
+  })
+
+  it('meilleur GP sans item : pas de mention des items', () => {
+    const view = formatPersonalStats({
+      ...EMPTY,
+      bestGp: { gpId: 'mon', gpName: 'Monaco', season: 2026, points: 94, itemPoints: 0, bySession: [{ type: 'race', points: 94 }] },
+    }, lookups)
+    expect(view.bestGp?.detail).toBe('Course 94')
+  })
+
+  it('pilote : total, pronos, part du meilleur tour et des items', () => {
+    const view = formatPersonalStats({
+      ...EMPTY,
+      bestDriver: { code: 'VER', points: 1184, picks: 128, fastestLapPoints: 63, itemPoints: 16 },
+    }, lookups)
+    expect(plain(view.bestDriver?.value)).toBe('1 184')
+    expect(view.bestDriver).toMatchObject({ name: 'Verstappen', unit: 'pts', detail: '128 pronos · dont 63 de meilleur tour, 16 d\'items' })
+  })
+
+  it('écurie portée par un seul item : pas de « 0 prono »', () => {
+    const view = formatPersonalStats({
+      ...EMPTY,
+      bestTeam: { code: 'RED_BULL', points: 12, picks: 0, fastestLapPoints: 0, itemPoints: 12 },
+    }, lookups)
+    expect(view.bestTeam?.detail).toBe('dont 12 d\'items')
+  })
+
+  it('moins rentable : points par prono avec une décimale', () => {
+    const view = formatPersonalStats({
+      ...EMPTY,
+      worstDriver: { code: 'STR', points: 6, picks: 19, fastestLapPoints: 0, itemPoints: 0 },
+    }, lookups)
+    expect(view.worstDriver).toMatchObject({ name: 'Stroll', value: '0,3', unit: 'pt / prono', detail: '19 pronos' })
+  })
+
+  it('rival : pseudo, points, attaques détaillées (×n seulement au-delà d’une)', () => {
+    const view = formatPersonalStats({
+      ...EMPTY,
+      enemy: { userId: 'lea', points: 31, attacks: 3, byItem: [{ itemType: 'wild_card', count: 2 }, { itemType: 'block_driver', count: 1 }] },
+    }, lookups)
+    expect(view.enemy).toEqual({
+      profile: { pseudo: 'Léa-GP', avatarKey: null, avatarUrl: null },
+      points:  '31',
+      detail:  '3 attaques · Wild Card ×2, Bloquer',
+    })
+  })
+})
+
+describe('buildPersonalStatsPeriods', () => {
+  it('« Toutes » d’abord (choix par défaut), puis chaque saison', () => {
+    const input: PersonalStatsInput = {
+      viewerId: 'me',
+      items: [],
+      teamOf: () => null,
+      sessions: [2026, 2027].map((season) => ({
+        season, gpId: `gp-${season}`, gpName: 'Monaco', gpFinalized: true, sessionType: 'race' as const,
+        finalScore: 10, baseScore: 10, breakdown: [{ code: 'VER', pts: 10 }], fastestLapDriver: null,
+      })),
+    }
+    const periods = buildPersonalStatsPeriods(input, lookups)
+    expect(periods.map((period) => [period.key, period.label])).toEqual([['all', 'Toutes'], ['2027', '2027'], ['2026', '2026']])
+    expect(periods[1].note).toContain('Saison 2027 seulement')
+    expect(periods[0].view.bestDriver?.value).toBe('20')
+  })
+})

@@ -19,12 +19,16 @@ export async function getSeasonGPs(season: number): Promise<SeasonGPStatus[]> {
   const supabase = createServiceClient()
   const { data, error } = await supabase
     .from('grands_prix')
-    .select('round, scoring_finalized_at')
+    .select('round, scoring_finalized_at, weekend_starts_at')
     .eq('season', season)
     .eq('is_cancelled', false)
 
   if (error) throw error
-  return (data ?? []).map((gp) => ({ round: gp.round, scoringFinalizedAt: gp.scoring_finalized_at }))
+  return (data ?? []).map((gp) => ({
+    round:              gp.round,
+    scoringFinalizedAt: gp.scoring_finalized_at,
+    weekendStartsAt:    gp.weekend_starts_at,
+  }))
 }
 
 export async function isSeasonClosed(season: number): Promise<boolean> {

@@ -227,7 +227,7 @@ Tous les jobs utilisent la méthode **POST** avec le header `x-cron-secret: <CRO
 - `deferred` : ce run a finalisé un GP, la clôture part au passage suivant (run plus léger, pas de risque de coupure à 60 s entre le claim et l'envoi du push) ;
 - `gps-pending` : un GP n'est pas encore finalisé ;
 - `quiet-hours` : nuit à Paris (00 h – 8 h), réessai au matin ;
-- `standings-stale` : Jolpica n'intègre pas encore la dernière course (total de points identique à la manche précédente), réessai au passage suivant, avec un `console.warn` ;
+- `standings-stale` : Jolpica n'intègre pas encore (entièrement) la dernière manche : la hausse du total depuis la manche précédente n'égale pas les points distribués par la course + le sprint. Réessai au passage suivant, avec un `console.warn` ;
 - `standings-unavailable` : classement vide, réessai, avec un `console.warn` ;
 - `closed`, `already-closed` ;
 - `error` : loguée, sans faire échouer le reste du run.
@@ -238,10 +238,10 @@ Tous les jobs utilisent la méthode **POST** avec le header `x-cron-secret: <CRO
 
 Clôture de saison : scores WDC/WCC pour tous les membres de toutes les ligues, push « champion » par ligue, marqueur `season_closures`. **Automatique depuis #268** via le trigger. Cette route ne sert plus qu'à **forcer un recalcul** (par exemple après une correction des classements officiels).
 
-`?season=YYYY` cible une saison passée (par défaut : la saison courante). Pas de pause la nuit : l'appel manuel est délibéré.
+`?season=YYYY` cible une saison passée (par défaut : la saison courante). L'appel manuel est délibéré : pas de pause la nuit, et un contrôle `stale` est passé outre, avec un `console.warn`. C'est la seule issue si le contrôle ne passe jamais (ex. pénalité d'écurie qui décale le total WCC). Un classement vide (`unavailable`) bloque toujours. `maxDuration` 60 s (vercel.json).
 
 1. Vérifie que tous les GP non annulés de la saison sont finalisés (`scoring_finalized_at`).
-2. Récupère les classements officiels WDC et WCC de la dernière manche **et** de la précédente depuis Jolpica, sans cache Next.js (sinon la réponse d'avant la correction serait resservie). Vérifie que la manche annoncée est la bonne et que le total de points a augmenté. Le `round` seul ne suffit pas : Jolpica annonce la nouvelle manche avant d'y ajouter les points.
+2. Récupère les classements officiels WDC et WCC de la dernière manche **et** de la précédente depuis Jolpica, sans cache Next.js (sinon la réponse d'avant la correction serait resservie). Récupère aussi les points distribués par cette manche (`/results` + `/sprint`). Vérifie que la manche annoncée est la bonne et que la hausse du total depuis la manche précédente égale exactement ces points. Le `round` seul ne suffit pas : Jolpica annonce la nouvelle manche avant d'y ajouter les points.
 3. Pour chaque ligue et chaque membre : applique `computeSeasonScore` (barème Δ=0→8, Δ=1→3, Δ=2→1, bonus podium +15) et upsert dans `season_scores`.
 4. Annonce le champion de chaque ligue (push dédoublonné par `league_champion_notifications` : jamais renvoyé lors d'un recalcul).
 5. Pose le marqueur `season_closures`.

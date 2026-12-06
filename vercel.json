@@ -6,6 +6,9 @@
     },
     "app/api/scores/trigger/route.ts": {
       "maxDuration": 60
+    },
+    "app/api/scores/season/route.ts": {
+      "maxDuration": 60
     }
   },
   "crons": []

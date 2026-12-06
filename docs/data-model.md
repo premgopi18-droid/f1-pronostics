@@ -543,7 +543,7 @@ Calculé en fin de saison une fois les résultats WDC/WCC officiels.
 
 **Index :** `(league_id)`
 
-**Calcul (#268)** : automatique. Le cron `/api/scores/trigger` lance la clôture de saison (`lib/season/close-season.ts`) dès que tous les GP non annulés sont finalisés, à condition que les classements officiels Jolpica intègrent bien la dernière course (total de points en hausse par rapport à la manche précédente). Recalcul manuel possible via `/api/scores/season`.
+**Calcul (#268)** : automatique. Le cron `/api/scores/trigger` lance la clôture de saison (`lib/season/close-season.ts`) dès que tous les GP non annulés sont finalisés, à condition que les classements officiels Jolpica intègrent bien la dernière course (hausse du total de points depuis la manche précédente égale aux points distribués par la course + le sprint). Recalcul manuel possible via `/api/scores/season`.
 
 ---
 

@@ -3,6 +3,7 @@ import {
   fetchCalendar,
   fetchDriverStandings,
   fetchConstructorStandings,
+  fetchRoundPointsAwarded,
   fetchRaceLaps,
   fetchQualifyingResults,
   fetchDrivers,
@@ -249,6 +250,42 @@ describe('fetchDriverStandings', () => {
     mockFetch({ MRData: { StandingsTable: { StandingsLists: [{ round: '', DriverStandings: [] }] } } })
     const standings = await fetchDriverStandings(2025, 1)
     expect(standings.round).toBeNull()
+  })
+})
+
+describe('fetchRoundPointsAwarded', () => {
+  beforeEach(() => vi.stubGlobal('fetch', vi.fn()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  // Réponse Jolpica par URL : course (/results) et sprint (/sprint).
+  function mockRound(race: { points: string }[], sprint: { points: string }[]) {
+    vi.mocked(fetch).mockImplementation(async (url) => ({
+      ok:   true,
+      json: async () => ({ MRData: { RaceTable: { Races: String(url).includes('/sprint')
+        ? (sprint.length ? [{ SprintResults: sprint }] : [])
+        : (race.length ? [{ Results: race }] : []) } } }),
+    }) as Response)
+  }
+
+  it('somme course + sprint, sans cache', async () => {
+    mockRound([{ points: '25' }, { points: '18' }, { points: '0' }], [{ points: '8' }, { points: '7' }])
+    expect(await fetchRoundPointsAwarded(2024, 21)).toEqual({ raceClassified: true, points: 58 })
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => url)
+    expect(urls).toEqual(expect.arrayContaining([
+      'https://api.jolpi.ca/ergast/f1/2024/21/results.json',
+      'https://api.jolpi.ca/ergast/f1/2024/21/sprint.json',
+    ]))
+    for (const [, init] of vi.mocked(fetch).mock.calls) expect(init).toMatchObject({ cache: 'no-store' })
+  })
+
+  it('week-end sans sprint → points de la course seuls', async () => {
+    mockRound([{ points: '25' }, { points: '0.5' }], [])
+    expect(await fetchRoundPointsAwarded(2026, 23)).toEqual({ raceClassified: true, points: 25.5 })
+  })
+
+  it('course pas encore classée (Abu Dhabi le jour J) → raceClassified false', async () => {
+    mockRound([], [])
+    expect(await fetchRoundPointsAwarded(2026, 23)).toEqual({ raceClassified: false, points: 0 })
   })
 })
 

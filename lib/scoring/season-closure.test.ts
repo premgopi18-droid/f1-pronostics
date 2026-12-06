@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import {
+  GP_STUCK_AFTER_MS,
   assessSeasonCompletion,
   checkOfficialStandings,
   computeLeagueSeasonScores,
+  findStuckRounds,
   type ChampionshipStandings,
+  type SeasonGPStatus,
   type StandingsSnapshot,
 } from './season-closure'
 import { SEASON_PODIUM_BONUS } from './constants'
@@ -14,12 +17,14 @@ const snapshot = (round: number | null, totalPoints: number, codes: string[]): S
   positions: new Map(codes.map((code, index) => [code, index + 1])),
 })
 
-const championship = (round: number | null, driverPoints: number, constructorPoints: number): ChampionshipStandings => ({
+const championship = (round: number | null, driverPoints: number, constructorPoints = driverPoints): ChampionshipStandings => ({
   drivers:      snapshot(round, driverPoints, ['ANT', 'VER', 'NOR']),
   constructors: snapshot(round, constructorPoints, ['MERCEDES', 'MCLAREN']),
 })
 
 const FINALIZED = '2026-12-07T08:00:00Z'
+const gp = (round: number, scoringFinalizedAt: string | null, weekendStartsAt: string | null = null): SeasonGPStatus =>
+  ({ round, scoringFinalizedAt, weekendStartsAt })
 
 describe('assessSeasonCompletion', () => {
   it('calendrier vide → no-calendar', () => {
@@ -27,60 +32,93 @@ describe('assessSeasonCompletion', () => {
   })
 
   it('dernier GP pas encore finalisé (items, délai commissaires) → gps-pending', () => {
-    expect(assessSeasonCompletion([
-      { round: 22, scoringFinalizedAt: FINALIZED },
-      { round: 23, scoringFinalizedAt: null },
-    ])).toEqual({ status: 'gps-pending' })
+    expect(assessSeasonCompletion([gp(22, FINALIZED), gp(23, null)])).toEqual({ status: 'gps-pending' })
   })
 
   it('un GP antérieur encore ouvert → gps-pending, même si le dernier est finalisé', () => {
-    expect(assessSeasonCompletion([
-      { round: 12, scoringFinalizedAt: null },
-      { round: 23, scoringFinalizedAt: FINALIZED },
-    ])).toEqual({ status: 'gps-pending' })
+    expect(assessSeasonCompletion([gp(12, null), gp(23, FINALIZED)])).toEqual({ status: 'gps-pending' })
   })
 
   it('tous les GP finalisés → complete, manche finale = la plus haute (ordre indifférent)', () => {
-    expect(assessSeasonCompletion([
-      { round: 23, scoringFinalizedAt: FINALIZED },
-      { round: 1,  scoringFinalizedAt: FINALIZED },
-      { round: 22, scoringFinalizedAt: FINALIZED },
-    ])).toEqual({ status: 'complete', finalRound: 23 })
+    expect(assessSeasonCompletion([gp(23, FINALIZED), gp(1, FINALIZED), gp(22, FINALIZED)]))
+      .toEqual({ status: 'complete', finalRound: 23 })
+  })
+})
+
+describe('findStuckRounds', () => {
+  const now = Date.parse('2026-12-20T12:00:00Z')
+  const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString()
+
+  it('GP non finalisé dont le week-end date de plus de 7 jours → bloqué', () => {
+    expect(findStuckRounds([gp(12, null, daysAgo(30)), gp(23, null, daysAgo(8))], now)).toEqual([12, 23])
+  })
+
+  it('GP en cours (moins de 7 jours), finalisé, ou sans date → pas bloqué', () => {
+    expect(findStuckRounds([
+      gp(23, null, daysAgo(2)),
+      gp(22, FINALIZED, daysAgo(30)),
+      gp(21, null, null),
+    ], now)).toEqual([])
+  })
+
+  it('pile au seuil → pas encore bloqué', () => {
+    expect(findStuckRounds([gp(5, null, new Date(now - GP_STUCK_AFTER_MS).toISOString())], now)).toEqual([])
   })
 })
 
 describe('checkOfficialStandings', () => {
-  const previous = championship(22, 1980, 1980)
+  const previous = championship(22, 2438)
+  const race = (points: number) => ({ raceClassified: true, points })
 
-  it('manche finale annoncée et points en hausse sur les deux championnats → ok', () => {
-    expect(checkOfficialStandings(championship(23, 2081, 2081), previous, 23)).toBe('ok')
+  it('hausse exactement égale aux points de la manche, WDC et WCC → ok', () => {
+    expect(checkOfficialStandings(championship(23, 2540), previous, 23, race(102))).toBe('ok')
   })
 
-  it('Abu Dhabi 2026 : manche 23 annoncée avec les points de la manche 22 → stale', () => {
-    expect(checkOfficialStandings(championship(23, 1980, 1980), previous, 23)).toBe('stale')
+  it('Abu Dhabi 2026 en direct : manche 23 annoncée, 2438 pts comme la 22, course pas classée → stale', () => {
+    expect(checkOfficialStandings(championship(23, 2438), previous, 23, { raceClassified: false, points: 0 }))
+      .toBe('stale')
+  })
+
+  it('course classée mais classement pas encore mis à jour → stale', () => {
+    expect(checkOfficialStandings(championship(23, 2438), previous, 23, race(102))).toBe('stale')
+  })
+
+  it('week-end sprint : sprint intégré mais pas la course → stale (une simple hausse ne suffit pas)', () => {
+    // 2024 manche 21 : sprint 36 pts + course 102 pts.
+    expect(checkOfficialStandings(championship(23, 2438 + 36), previous, 23, race(36 + 102))).toBe('stale')
+    expect(checkOfficialStandings(championship(23, 2438 + 138), previous, 23, race(138))).toBe('ok')
+  })
+
+  it('course à 0 point (moins de 2 tours sous drapeau vert) → ok si le total n’a pas bougé', () => {
+    expect(checkOfficialStandings(championship(23, 2438), previous, 23, race(0))).toBe('ok')
   })
 
   it('WDC à jour mais WCC pas encore → stale', () => {
-    expect(checkOfficialStandings(championship(23, 2081, 1980), previous, 23)).toBe('stale')
+    expect(checkOfficialStandings(championship(23, 2540, 2438), previous, 23, race(102))).toBe('stale')
   })
 
   it('manche annoncée différente ou inconnue → stale', () => {
-    expect(checkOfficialStandings(championship(22, 2081, 2081), previous, 23)).toBe('stale')
-    expect(checkOfficialStandings(championship(null, 2081, 2081), previous, 23)).toBe('stale')
+    expect(checkOfficialStandings(championship(22, 2540), previous, 23, race(102))).toBe('stale')
+    expect(checkOfficialStandings(championship(null, 2540), previous, 23, race(102))).toBe('stale')
   })
 
-  it('un classement vide → unavailable, prioritaire sur stale', () => {
-    const current = { ...championship(23, 2081, 2081), constructors: snapshot(23, 0, []) }
-    expect(checkOfficialStandings(current, previous, 23)).toBe('unavailable')
+  it('un classement courant vide → unavailable', () => {
+    const current = { ...championship(23, 2540), constructors: snapshot(23, 0, []) }
+    expect(checkOfficialStandings(current, previous, 23, race(102))).toBe('unavailable')
   })
 
-  it('saison d’une seule manche (pas de manche précédente) → des points suffisent', () => {
-    expect(checkOfficialStandings(championship(1, 101, 101), null, 1)).toBe('ok')
-    expect(checkOfficialStandings(championship(1, 0, 0), null, 1)).toBe('stale')
+  it('manche précédente vide (numérotation divergente) → unavailable, jamais comparée à 0', () => {
+    const emptyPrevious = { drivers: snapshot(null, 0, []), constructors: snapshot(null, 0, []) }
+    expect(checkOfficialStandings(championship(23, 2540), emptyPrevious, 23, race(102))).toBe('unavailable')
   })
 
-  it('demi-points (course raccourcie) → la hausse fractionnaire compte', () => {
-    expect(checkOfficialStandings(championship(23, 1980.5, 1980.5), previous, 23)).toBe('ok')
+  it('saison d’une seule manche (pas de manche précédente) → le total doit égaler la manche', () => {
+    expect(checkOfficialStandings(championship(1, 102), null, 1, race(102))).toBe('ok')
+    expect(checkOfficialStandings(championship(1, 0), null, 1, race(102))).toBe('stale')
+  })
+
+  it('demi-points (course raccourcie) → comparaison tolérante aux flottants', () => {
+    expect(checkOfficialStandings(championship(23, 2438 + 50.5), previous, 23, race(0.1 + 50.4))).toBe('ok')
   })
 })
 

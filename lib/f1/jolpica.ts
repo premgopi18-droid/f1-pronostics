@@ -28,6 +28,7 @@ export interface JolpikaRaceResult {
   Constructor?: JolpikaConstructor   // écurie du pilote pour CETTE course (fiable même en cas de remplacement)
   FastestLap?:  { rank: string }
   laps?:        string   // tours effectués par le pilote (le vainqueur = distance de course)
+  points?:      string   // points marqués sur cette course ("25", "0.5" en course raccourcie)
 }
 
 export interface JolpikaQualifyingResult {
@@ -265,6 +266,29 @@ export async function fetchSprintRaceResults(
   return mapResultRows(results, codeByNumber, mapRaceResult, path)
 }
 
+/** Points distribués aux pilotes par une manche (course + sprint éventuel). */
+export interface RoundPointsAwarded {
+  /** false tant que la course n'a aucun résultat chez Jolpica. */
+  raceClassified: boolean
+  points:         number
+}
+
+// Sert à vérifier qu'un classement officiel intègre bien cette manche (#268) :
+// sa hausse de points doit être exactement celle-ci. Toujours frais (sans cache).
+export async function fetchRoundPointsAwarded(year: number, round: number): Promise<RoundPointsAwarded> {
+  type RaceResponse = { MRData: { RaceTable: { Races: JolpikaRace[] } } }
+  const [race, sprint] = await Promise.all([
+    jolpikaGet<RaceResponse>(`/${year}/${round}/results`, { fresh: true }),
+    jolpikaGet<RaceResponse>(`/${year}/${round}/sprint`, { fresh: true }),
+  ])
+  const raceResults   = race.MRData.RaceTable.Races[0]?.Results ?? []
+  const sprintResults = sprint.MRData.RaceTable.Races[0]?.SprintResults ?? []
+  return {
+    raceClassified: raceResults.length > 0,
+    points:         sumPoints(raceResults) + sumPoints(sprintResults),
+  }
+}
+
 // sprint_qualifying (shootout) : non disponible dans Jolpica — utiliser OpenF1
 // voir lib/f1/openf1.ts
 
@@ -377,8 +401,8 @@ function parseStandingsRound(list: { round: string } | undefined): number | null
 }
 
 // Points en décimal : une course raccourcie distribue des demi-points (Spa 2021).
-function sumPoints(entries: JolpikaStandingEntry[]): number {
-  return entries.reduce((total, entry) => total + (parseFloat(entry.points) || 0), 0)
+function sumPoints(entries: readonly { points?: string }[]): number {
+  return entries.reduce((total, entry) => total + (parseFloat(entry.points ?? '') || 0), 0)
 }
 
 // Classement WDC après la manche `round` — code pilote → position. Toujours frais

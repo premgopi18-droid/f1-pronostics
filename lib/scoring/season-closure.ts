@@ -7,7 +7,24 @@ import { computeSeasonScore } from './season-score'
 export interface SeasonGPStatus {
   round:              number
   scoringFinalizedAt: string | null
+  weekendStartsAt:    string | null
 }
+
+/** Points distribués aux pilotes par la manche finale (course + sprint). */
+export interface RoundPoints {
+  raceClassified: boolean
+  points:         number
+}
+
+/**
+ * Au-delà de ce délai après le début de son week-end, un GP encore non finalisé
+ * n'est plus « en cours » mais bloqué (ex. course sans aucun score dans aucune
+ * ligue) : il bloquerait la clôture de saison sans bruit, on le signale.
+ */
+export const GP_STUCK_AFTER_MS = 7 * 24 * 60 * 60 * 1000
+
+// Tolérance de comparaison des totaux de points (demi-points, sommes en flottants).
+const POINTS_EPSILON = 1e-6
 
 /** Classement officiel (WDC ou WCC) après une manche. */
 export interface StandingsSnapshot {
@@ -50,31 +67,49 @@ export function assessSeasonCompletion(gps: readonly SeasonGPStatus[]): SeasonCo
   return { status: 'complete', finalRound: Math.max(...gps.map((gp) => gp.round)) }
 }
 
+/** GP non finalisés dont le week-end a commencé depuis plus de `GP_STUCK_AFTER_MS`. */
+export function findStuckRounds(gps: readonly SeasonGPStatus[], now: number): number[] {
+  return gps
+    .filter((gp) => gp.scoringFinalizedAt === null
+      && gp.weekendStartsAt !== null
+      && now - Date.parse(gp.weekendStartsAt) > GP_STUCK_AFTER_MS)
+    .map((gp) => gp.round)
+    .sort((a, b) => a - b)
+}
+
 /**
- * Vérifie que les classements officiels intègrent bien la dernière course.
+ * Vérifie que les classements officiels intègrent EXACTEMENT la dernière manche.
  *
- * - `unavailable` : un classement vide (saison absente, incident Jolpica). Écrire
- *   reviendrait à mettre 0 à tout le monde.
- * - `stale` : un classement qui n'intègre pas encore la dernière course. Jolpica
- *   annonce la nouvelle manche AVANT d'y ajouter les points (constaté à Abu Dhabi
- *   2026), donc la manche annoncée ne suffit pas : une course distribue toujours
- *   des points, le total doit avoir augmenté depuis la manche précédente.
- *   `previous` vaut null pour une saison d'une seule manche.
+ * - `unavailable` : un classement vide (saison absente, incident Jolpica, numérotation
+ *   des manches divergente). Écrire reviendrait à mettre 0 à tout le monde, ou à
+ *   comparer à un total de référence nul.
+ * - `stale` : le classement n'intègre pas (ou pas entièrement) la dernière manche.
+ *   Jolpica annonce la nouvelle manche AVANT d'y ajouter les points (constaté à Abu
+ *   Dhabi 2026) : la manche annoncée ne suffit pas. La hausse du total depuis la
+ *   manche précédente doit être exactement les points distribués par la manche
+ *   (course + sprint). Un sprint intégré sans la course, ou une course à 0 point,
+ *   sont donc jugés correctement.
+ *
+ * `previous` vaut null pour une saison d'une seule manche.
  */
 export function checkOfficialStandings(
-  current:    ChampionshipStandings,
-  previous:   ChampionshipStandings | null,
-  finalRound: number,
+  current:     ChampionshipStandings,
+  previous:    ChampionshipStandings | null,
+  finalRound:  number,
+  roundPoints: RoundPoints,
 ): StandingsCheck {
   const pairs = [
     [current.drivers,      previous?.drivers],
     [current.constructors, previous?.constructors],
   ] as const
-  if (pairs.some(([standings]) => standings.positions.size === 0)) return 'unavailable'
+  const isEmpty = (standings: StandingsSnapshot | undefined) => standings !== undefined && standings.positions.size === 0
+  if (pairs.some(([standings, before]) => isEmpty(standings) || isEmpty(before))) return 'unavailable'
+  if (!roundPoints.raceClassified) return 'stale'
 
-  const isUpToDate = ([standings, before]: (typeof pairs)[number]) =>
-    standings.round === finalRound && standings.totalPoints > (before?.totalPoints ?? 0)
-  return pairs.every(isUpToDate) ? 'ok' : 'stale'
+  const includesFinalRound = ([standings, before]: (typeof pairs)[number]) =>
+    standings.round === finalRound
+    && Math.abs(standings.totalPoints - (before?.totalPoints ?? 0) - roundPoints.points) < POINTS_EPSILON
+  return pairs.every(includesFinalRound) ? 'ok' : 'stale'
 }
 
 /**

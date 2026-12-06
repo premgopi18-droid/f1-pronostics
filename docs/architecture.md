@@ -109,7 +109,7 @@
   nav.ts                       → DOMAINE PUR — isActiveRoute, isHiddenRoute, isHighlightedTab (logique BottomNav, + nav.test.ts)
 
   /push/
-    send.ts                    → sendPushToAll, sendPushToUser, sendPushToUsers (même push pour un groupe, 1 lecture des abonnements) (Web Push API)
+    send.ts                    → sendPushToAll, sendPushToUser, prepareGroupPush (abonnés lus d'abord et lève, envoi ensuite : notifs à usage unique) ; les send* restent non bloquants (erreur de lecture logguée) (Web Push API)
 
   /api/
     cron.ts                    → getCurrentSeason(), isCronAuthorized()

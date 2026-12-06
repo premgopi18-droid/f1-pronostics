@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
-import type { Standing } from '@/lib/leagues/standings'
+import { sportingPositions, type Standing } from '@/lib/leagues/standings'
 import { PODIUM_SIZE } from '@/lib/leagues/palmares'
 import { MemberAvatar } from './palmares-ui'
 
@@ -37,11 +37,14 @@ export function SeasonPodium({
 }) {
   const dimensions = compact ? PODIUM_DIMENSIONS.compact : PODIUM_DIMENSIONS.regular
   const podium = standings.slice(0, PODIUM_SIZE)
+  const positions = sportingPositions(podium)
 
   return (
     <ol className="grid grid-cols-3 items-end gap-2" aria-label={label}>
       {podium.map((standing, index) => {
         const isChampion = championIds.has(standing.user_id)
+        // Place sportive (#275) : deux 2es ex æquo ont tous deux une marche de 2e.
+        const step = positions[index] - 1
         return (
           <li key={standing.user_id} className={cn('flex min-w-0 flex-col items-center gap-1.5 text-center', STEP_PLACEMENT_CLASS[index])}>
             <MemberAvatar
@@ -56,11 +59,11 @@ export function SeasonPodium({
             <span
               className={cn(
                 'grid w-full place-items-start justify-center rounded-t-lg pt-1 font-numeric text-xl font-bold text-foreground-inverse',
-                STEP_COLOR_CLASS[index],
+                STEP_COLOR_CLASS[step],
               )}
-              style={{ height: dimensions.stepHeights[index] }}
+              style={{ height: dimensions.stepHeights[step] }}
             >
-              {index + 1}
+              {positions[index]}
             </span>
           </li>
         )

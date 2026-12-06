@@ -60,6 +60,19 @@ export function compareStandings(
   return b.exact - a.exact
 }
 
+/**
+ * Place « sportive » de chaque ligne d'un classement trié (`compareStandings`) :
+ * une égalité parfaite (mêmes points et mêmes positions exactes) partage la même
+ * place, et la suivante saute d'autant (1, 2, 2, 4).
+ */
+export function sportingPositions(standings: readonly Pick<Standing, 'total' | 'exact'>[]): number[] {
+  return standings.map((standing, index) => {
+    let firstTied = index
+    while (firstTied > 0 && compareStandings(standings[firstTied - 1], standing) === 0) firstTied--
+    return firstTied + 1
+  })
+}
+
 export function buildStandings(
   members:    MemberRow[],
   scoreRows:  ScoreRow[],

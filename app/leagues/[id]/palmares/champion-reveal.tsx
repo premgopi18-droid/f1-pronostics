@@ -1,13 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/app/ui/button'
 import { TrophyCup } from '@/app/ui/trophy-cup'
 import { iconButtonVariants } from '@/app/ui/icon-button'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
-import { usePrefersReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
+import { resolveReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
 import { useSplashFinished } from '@/lib/hooks/use-splash-finished'
 import { DEFAULT_HELMET, getHelmet } from '@/lib/profile/avatars'
 import {
@@ -79,6 +79,17 @@ function buildConfetti(): ConfettiPiece[] {
 
 const CONFETTI = buildConfetti()
 
+/** Suit la préférence de mouvement réduit (système, et mode accessibilité d'un autre onglet). */
+const subscribeReducedMotion = (onChange: () => void) => {
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+  query.addEventListener('change', onChange)
+  window.addEventListener('storage', onChange)
+  return () => {
+    query.removeEventListener('change', onChange)
+    window.removeEventListener('storage', onChange)
+  }
+}
+
 export interface ChampionRevealProps {
   autoPlay:  boolean
   leagueId:  string
@@ -97,7 +108,13 @@ export function ChampionReveal({ autoPlay, leagueId, season, trigger, champions,
   const [stage, setStage] = useState<Stage>('lights')
   const [litLamps, setLitLamps] = useState(0)
   const [countedPoints, setCountedPoints] = useState(0)
-  const reducedMotion = usePrefersReducedMotion()
+  // Préférence lue de façon SYNCHRONE au premier rendu client (préférence système ou
+  // mode accessibilité de l'app) : `null` au rendu serveur, où elle est inconnue. Les
+  // feux restent invisibles tant qu'elle n'est pas connue, sinon en mouvement réduit
+  // ils clignoteraient une image avant l'écran final (#275).
+  const reducedMotionPreference = useSyncExternalStore(subscribeReducedMotion, resolveReducedMotion, () => null)
+  const reducedMotion = reducedMotionPreference === true
+  const motionPreferenceKnown = reducedMotionPreference !== null
   // Ouverture depuis un push = nouvelle fenêtre = écran de démarrage : les feux
   // attendent sa fin, sinon ils se dérouleraient invisibles dessous.
   const splashFinished = useSplashFinished()
@@ -285,7 +302,7 @@ export function ChampionReveal({ autoPlay, leagueId, season, trigger, champions,
       <div className="relative flex min-h-full flex-col items-center px-page pt-[max(3.5rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))] text-center">
         {/* Portique des feux */}
         {!isRevealed && (
-          <div className="mt-[30vh] flex flex-col items-center">
+          <div className={cn('mt-[30vh] flex flex-col items-center', !motionPreferenceKnown && 'invisible')}>
             <div aria-hidden className="flex gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-3">
               {Array.from({ length: REVEAL_TIMELINE.lampCount }, (_, index) => (
                 <span

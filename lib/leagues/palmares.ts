@@ -1,4 +1,4 @@
-import { buildStandings, type MemberRow, type ProfileSummary, type Standing } from './standings'
+import { buildStandings, sportingPositions, type MemberRow, type ProfileSummary, type Standing } from './standings'
 import { selectChampions } from './champions'
 
 // Palmarès d'une ligue (#269) — logique pure : saisons terminées, champions,
@@ -157,9 +157,11 @@ function buildHonours(closedSeasons: readonly SeasonOutcome[]): HonourEntry[] {
   const byUser = new Map<string, HonourEntry>()
   for (const outcome of closedSeasons) {
     const championIds = new Set(outcome.champions.map((champion) => champion.user_id))
+    // Place sportive : deux 3es ex æquo montent tous les deux sur le podium (#275).
+    const positions = sportingPositions(outcome.standings)
     outcome.standings.forEach((standing, index) => {
       const isChampion = championIds.has(standing.user_id)
-      if (!isChampion && index >= PODIUM_SIZE) return
+      if (!isChampion && positions[index] > PODIUM_SIZE) return
       const entry = byUser.get(standing.user_id)
         ?? { userId: standing.user_id, profile: standing.profile, titles: 0, podiums: 0 }
       entry.titles  += isChampion ? 1 : 0

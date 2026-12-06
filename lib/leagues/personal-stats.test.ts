@@ -15,6 +15,7 @@ const session = (overrides: Partial<PersonalSessionRow>): PersonalSessionRow => 
   season:      2026,
   gpId:        'gp-1',
   gpName:      'Monaco',
+  gpRound:     8,
   gpFinalized: true,
   sessionType: 'race',
   finalScore:  0,
@@ -58,10 +59,21 @@ describe('meilleur GP', () => {
       session({ gpId: 'live', gpName: 'Abu Dhabi', sessionType: 'race', finalScore: 200, gpFinalized: false }),
     ]), 'all')
     expect(stats.bestGp).toEqual({
-      gpId: 'mon', gpName: 'Monaco', season: 2026, points: 94,
+      gpId: 'mon', gpName: 'Monaco', season: 2026, round: 8, points: 94,
       bySession: [{ type: 'qualifying', points: 38 }, { type: 'race', points: 48 }],
       itemPoints: 8,
     })
+  })
+})
+
+describe('meilleur GP — égalité', () => {
+  it('à points égaux, le GP le plus récent l’emporte (saison, puis manche)', () => {
+    const stats = buildPersonalStats(input([
+      session({ season: 2027, gpId: 'old', gpName: 'Monaco', gpRound: 8, baseScore: 60, finalScore: 60 }),
+      session({ season: 2027, gpId: 'new', gpName: 'Silverstone', gpRound: 12, baseScore: 60, finalScore: 60 }),
+      session({ season: 2026, gpId: 'older', gpName: 'Abu Dhabi', gpRound: 23, baseScore: 60, finalScore: 60 }),
+    ]), 'all')
+    expect(stats.bestGp?.gpName).toBe('Silverstone')
   })
 })
 
@@ -71,7 +83,7 @@ describe('pilotes et écuries', () => {
       [session({ breakdown: [{ code: 'VER', pts: 25 }, { code: 'NOR', pts: 10 }], baseScore: 42, finalScore: 42, fastestLapDriver: 'VER' })],
       [item({ itemType: 'dnf_prediction', driverCode: 'VER', deltaActor: 8 })],
     ), 'all')
-    expect(stats.bestDriver).toEqual({ code: 'VER', points: 25 + 7 + 8, picks: 1, fastestLapPoints: 7, itemPoints: 8 })
+    expect(stats.bestDriver).toEqual({ code: 'VER', points: 25 + 7 + 8, picks: 1, fastestLapPoints: 7, itemPoints: 8, blockedPoints: 0 })
     expect(stats.bestTeam).toMatchObject({ code: 'RED_BULL', points: 40, fastestLapPoints: 7, itemPoints: 8 })
   })
 
@@ -82,6 +94,28 @@ describe('pilotes et écuries', () => {
     ), 'all')
     expect(stats.bestTeam).toMatchObject({ code: 'ASTON_MARTIN', points: 12, picks: 0, itemPoints: 12 })
     expect(stats.bestDriver?.code).toBe('VER')
+  })
+
+  it('pilote bloqué par un adversaire : ses points perdus sont déduits du pilote et de son écurie', () => {
+    const stats = buildPersonalStats(input(
+      [session({ breakdown: [{ code: 'VER', pts: 25 }, { code: 'NOR', pts: 18 }], baseScore: 43, finalScore: 18 })],
+      [item({ actorId: 'lea', targetId: ME, itemType: 'block_driver', driverCode: 'VER', deltaTarget: -25 })],
+    ), 'all')
+    expect(stats.bestDriver).toMatchObject({ code: 'NOR', points: 18 })
+    expect(stats.bestTeam).toMatchObject({ code: 'MCLAREN', points: 18 })
+    // VER n'est pas « meilleur » (0 pt gardé) ; le blocage reste compté chez l'ennemi.
+    expect(stats.enemy).toMatchObject({ userId: 'lea', points: 25 })
+  })
+
+  it('blocage annulé par un bouclier, ou joué par moi : rien de déduit', () => {
+    const stats = buildPersonalStats(input(
+      [session({ breakdown: [{ code: 'VER', pts: 25 }], baseScore: 25, finalScore: 25 })],
+      [
+        item({ actorId: 'lea', targetId: ME, itemType: 'block_driver', driverCode: 'VER', deltaTarget: 0 }),
+        item({ actorId: ME, targetId: 'lea', itemType: 'block_driver', driverCode: 'VER', deltaTarget: -10 }),
+      ],
+    ), 'all')
+    expect(stats.bestDriver).toMatchObject({ code: 'VER', points: 25, blockedPoints: 0 })
   })
 
   it('Double points, Wild Card, Bloquer : jamais attribués à un pilote ni une écurie', () => {

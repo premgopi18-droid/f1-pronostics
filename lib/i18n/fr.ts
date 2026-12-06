@@ -460,6 +460,7 @@ export const fr = {
       included: "dont {parts}",
       fastestLapPart: "{points} de meilleur tour",
       itemsPart: "{points} d'items",
+      blockedPart: "{points} pts bloqués",
       attacksOne: "1 attaque",
       attacksMany: "{count} attaques",
       itemCount: "{item} ×{count}",

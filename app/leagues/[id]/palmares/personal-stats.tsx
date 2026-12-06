@@ -21,10 +21,11 @@ export function PersonalStats({ periods }: { periods: readonly PersonalStatsPeri
   const selected = periods.find((period) => period.key === selectedKey) ?? periods[0]
   if (!selected) return null
   const { view } = selected
-  const hasData = view.bestGp || view.bestDriver || view.bestTeam || view.enemy || view.adversary
+  const hasData = Object.values(view).some((stat) => stat !== null)
 
   const selector = periods.length >= MIN_PERIODS_FOR_SELECTOR && (
-    <div role="group" aria-label={t('palmares.myStats.periodsLabel')} className="flex gap-1 rounded-xl border border-border bg-card p-0.5">
+    // Défile horizontalement quand les saisons s'accumulent (jamais de débordement de l'écran).
+    <div role="group" aria-label={t('palmares.myStats.periodsLabel')} className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-card p-0.5">
       {periods.map((period) => (
         <button
           key={period.key}
@@ -32,7 +33,7 @@ export function PersonalStats({ periods }: { periods: readonly PersonalStatsPeri
           aria-pressed={period.key === selected.key}
           onClick={() => setSelectedKey(period.key)}
           className={cn(
-            'min-h-8 rounded-lg px-2.5 text-xs font-semibold tabular-nums text-text-secondary transition-colors',
+            'min-h-8 shrink-0 rounded-lg px-2.5 text-xs font-semibold tabular-nums text-text-secondary transition-colors',
             period.key === selected.key && 'bg-primary text-primary-foreground',
           )}
         >

@@ -43,7 +43,7 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
     fetchAllPaged((from, to) =>
       supabase
         .from('scores')
-        .select('id, season, base_score, final_score, breakdown, sessions!session_id ( id, type, grands_prix!gp_id ( id, name, scoring_finalized_at ) )')
+        .select('id, season, base_score, final_score, breakdown, sessions!session_id ( id, type, grands_prix!gp_id ( id, name, round, scoring_finalized_at ) )')
         .eq('league_id', leagueId)
         .eq('user_id', userId)
         .order('id')
@@ -119,6 +119,7 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
       season:           score.season,
       gpId:             gp.id,
       gpName:           gp.name,
+      gpRound:          gp.round,
       gpFinalized:      gp.scoring_finalized_at !== null,
       sessionType:      session.type,
       finalScore:       score.final_score,
@@ -177,8 +178,9 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
     },
     lookups: {
       driverName:  (code) => latestDriver.get(code)?.lastName ?? code,
-      driverColor: (code) => {
-        const teamCode = latestDriver.get(code)?.teamCode
+      // Vue d'une saison : l'écurie de cette saison-là ; « Toutes » : la plus récente.
+      driverColor: (code, season) => {
+        const teamCode = (season !== null ? seasonTeam.get(`${season}:${code}`) : undefined) ?? latestDriver.get(code)?.teamCode
         return teamCode ? teamColor(teamCode) : DEFAULT_TEAM_COLOR
       },
       teamName:  (code) => latestTeamName.get(code)?.name ?? code,

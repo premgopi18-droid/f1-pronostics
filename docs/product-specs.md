@@ -545,7 +545,9 @@ Objectif explicite post-v1 : suivi cumulatif sur plusieurs saisons dans une mêm
     - **Période** : **toutes saisons par défaut** (comme les records et le tableau d'honneur), avec un sélecteur pour zoomer sur une saison, affiché dès qu'il y en a au moins deux.
     - **Visibilité** : chacun ne voit que **ses propres stats** pour l'instant.
     - **Points d'un pilote ou d'une écurie** (validé) : points de position, plus le **meilleur tour** du pilote choisi, plus les **items liés à un pilote ou une écurie** (« On va trancher dans le vif », « Il est de retour ! », « It must be the water »). Exclus : Double points, Wild Card et Bloquer un pilote, qui ne tiennent à aucun pilote (ils comptent dans le meilleur GP et dans ennemi / adversaire). Le détail s'affiche sous la stat (« dont 21 de meilleur tour, 8 d'items »).
+    - **Pilote bloqué par un adversaire** (décision 07/12/2026) : les points de position retirés par « Bloquer un pilote » sont **déduits** de ce pilote et de son écurie (on ne compte que ce qu'il t'a vraiment rapporté) ; le détail l'indique (« 5 pts bloqués »). Ces points restent aussi comptés dans « pire ennemi ». À égalité, le meilleur GP retenu est le plus récent.
     - **Confidentialité** : uniquement des séances verrouillées et scorées, et des items déjà révélés.
+    - **Mise à jour** : en continu pendant la saison, recalculées à chaque ouverture du palmarès. Pilotes et écuries bougent dès qu'une séance est scorée ; les items et les rivalités, une fois résolus (après la course) ; le meilleur GP ne retient que des GP finalisés, pour qu'un GP en cours ne s'y place pas avec des points provisoires.
 - Historique complet des pronostics et scores
 - Stats personnelles (taux de positions exactes, pilotes les mieux prédits, etc.)
 

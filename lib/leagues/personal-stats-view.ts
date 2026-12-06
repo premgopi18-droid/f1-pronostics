@@ -18,7 +18,8 @@ import {
 /** Noms, couleurs et profils nécessaires à l'affichage. */
 export interface PersonalStatsLookups {
   driverName:  (code: string) => string
-  driverColor: (code: string) => string
+  /** Couleur de l'écurie du pilote : celle de la saison affichée (`null` = toutes saisons → la plus récente). */
+  driverColor: (code: string, season: number | null) => string
   teamName:    (code: string) => string
   teamColor:   (code: string) => string
   profile:     (userId: string) => ProfileSummary
@@ -75,11 +76,17 @@ export function buildPersonalStatsPeriods(
     key:   String(period),
     label: period === 'all' ? t('palmares.myStats.periodAll') : String(period),
     note:  periodNote(period),
-    view:  formatPersonalStats(buildPersonalStats(input, period), lookups),
+    view:  formatPersonalStats(buildPersonalStats(input, period), lookups, period),
   }))
 }
 
-export function formatPersonalStats(stats: PersonalStats, lookups: PersonalStatsLookups): PersonalStatsView {
+export function formatPersonalStats(
+  stats:   PersonalStats,
+  lookups: PersonalStatsLookups,
+  period:  StatsPeriod,
+): PersonalStatsView {
+  const season = period === 'all' ? null : period
+  const driverColor = (code: string) => lookups.driverColor(code, season)
   return {
     bestGp: stats.bestGp && {
       title:  t('palmares.myStats.bestGpTitle', { gp: stats.bestGp.gpName, season: stats.bestGp.season }),
@@ -92,9 +99,9 @@ export function formatPersonalStats(stats: PersonalStats, lookups: PersonalStats
           : []),
       ].join(' · '),
     },
-    bestDriver:  stats.bestDriver && totalCard(stats.bestDriver, lookups.driverName, lookups.driverColor),
+    bestDriver:  stats.bestDriver && totalCard(stats.bestDriver, lookups.driverName, driverColor),
     bestTeam:    stats.bestTeam && totalCard(stats.bestTeam, lookups.teamName, lookups.teamColor),
-    worstDriver: stats.worstDriver && ratioCard(stats.worstDriver, lookups.driverName, lookups.driverColor),
+    worstDriver: stats.worstDriver && ratioCard(stats.worstDriver, lookups.driverName, driverColor),
     worstTeam:   stats.worstTeam && ratioCard(stats.worstTeam, lookups.teamName, lookups.teamColor),
     enemy:       stats.enemy && rivalView(stats.enemy, lookups),
     adversary:   stats.adversary && rivalView(stats.adversary, lookups),
@@ -110,6 +117,7 @@ function totalCard(entry: Contribution, name: (code: string) => string, color: (
   const parts = [
     ...(entry.picks > 0 ? [picksLabel(entry.picks)] : []),
     ...(included.length > 0 ? [t('palmares.myStats.included', { parts: included.join(', ') })] : []),
+    ...(entry.blockedPoints > 0 ? [t('palmares.myStats.blockedPart', { points: integerFormat.format(entry.blockedPoints) })] : []),
   ]
   return {
     name:   name(entry.code),

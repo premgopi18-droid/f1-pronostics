@@ -11,6 +11,8 @@ export const MIN_PICKS_FOR_PROFITABILITY = 5
 const DRIVER_BONUS_ITEMS = new Set(['dnf_prediction', 'underdog_top5'])
 /** Items dont les points se rattachent à une écurie. */
 const TEAM_BONUS_ITEMS = new Set(['no_points_team'])
+/** Item qui retire à la cible les points de position d'un pilote : déduits de ce pilote. */
+const BLOCK_ITEM = 'block_driver'
 /** Items qui prennent des points à un autre joueur (ennemi / adversaire). */
 const ATTACK_ITEMS = new Set(['block_driver', 'wild_card'])
 
@@ -19,6 +21,8 @@ export interface PersonalSessionRow {
   season:      number
   gpId:        string
   gpName:      string
+  /** Manche du GP dans sa saison : départage du meilleur GP (le plus récent l'emporte). */
+  gpRound:     number
   gpFinalized: boolean
   sessionType: SessionType
   finalScore:  number
@@ -59,12 +63,15 @@ export interface Contribution {
   picks:            number
   fastestLapPoints: number
   itemPoints:       number
+  /** Points de position perdus parce qu'un adversaire a bloqué ce pilote (déjà retirés de `points`). */
+  blockedPoints:    number
 }
 
 export interface BestGp {
   gpId:     string
   gpName:   string
   season:   number
+  round:    number
   /** Total du GP, items compris. */
   points:   number
   /** Points de pronostic par type de séance (dans l'ordre du week-end), hors items. */
@@ -108,11 +115,12 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
   const teams = new Map<string, Contribution>()
   const add = (map: Map<string, Contribution>, code: string | null, change: Partial<Contribution>) => {
     if (!code) return
-    const entry = map.get(code) ?? { code, points: 0, picks: 0, fastestLapPoints: 0, itemPoints: 0 }
+    const entry = map.get(code) ?? { code, points: 0, picks: 0, fastestLapPoints: 0, itemPoints: 0, blockedPoints: 0 }
     entry.points           += change.points ?? 0
     entry.picks            += change.picks ?? 0
     entry.fastestLapPoints += change.fastestLapPoints ?? 0
     entry.itemPoints       += change.itemPoints ?? 0
+    entry.blockedPoints    += change.blockedPoints ?? 0
     map.set(code, entry)
   }
 
@@ -133,6 +141,13 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
   }
 
   for (const item of items) {
+    // Pilote bloqué par un adversaire : ses points de position n'ont pas été gardés.
+    if (item.itemType === BLOCK_ITEM && item.targetId === input.viewerId && item.actorId !== input.viewerId
+      && item.deltaTarget < 0 && item.driverCode) {
+      const team = item.gpId ? input.teamOf(item.season, item.gpId, item.driverCode) : null
+      add(drivers, item.driverCode, { points: item.deltaTarget, blockedPoints: -item.deltaTarget })
+      add(teams, team, { points: item.deltaTarget, blockedPoints: -item.deltaTarget })
+    }
     if (item.actorId !== input.viewerId || item.deltaActor === 0) continue
     if (DRIVER_BONUS_ITEMS.has(item.itemType) && item.driverCode) {
       const team = item.gpId ? input.teamOf(item.season, item.gpId, item.driverCode) : null
@@ -161,17 +176,18 @@ function bestGp(sessions: readonly PersonalSessionRow[]): BestGp | null {
   for (const session of sessions) {
     if (!session.gpFinalized) continue
     const gp = byGp.get(session.gpId)
-      ?? { gpId: session.gpId, gpName: session.gpName, season: session.season, points: 0, bySession: [], itemPoints: 0 }
+      ?? { gpId: session.gpId, gpName: session.gpName, season: session.season, round: session.gpRound, points: 0, bySession: [], itemPoints: 0 }
     gp.points     += session.finalScore
     gp.itemPoints += session.finalScore - session.baseScore
     gp.bySession.push({ type: session.sessionType, points: session.baseScore })
     byGp.set(session.gpId, gp)
   }
-  let best: BestGp | null = null
-  for (const gp of byGp.values()) {
-    if (gp.points > 0 && (!best || gp.points > best.points)) best = gp
-  }
-  if (best) best.bySession.sort((a, b) => SESSION_ORDER.indexOf(a.type) - SESSION_ORDER.indexOf(b.type))
+  // À égalité de points, le GP le plus récent (comme les records de la ligue).
+  const [best] = [...byGp.values()]
+    .filter((gp) => gp.points > 0)
+    .sort((a, b) => b.points - a.points || b.season - a.season || b.round - a.round)
+  if (!best) return null
+  best.bySession.sort((a, b) => SESSION_ORDER.indexOf(a.type) - SESSION_ORDER.indexOf(b.type))
   return best
 }
 
@@ -208,7 +224,13 @@ function topRival(items: readonly PersonalItemRow[], counterpart: (item: Persona
       attacks,
       byItem: [...rival.byItem].map(([itemType, count]) => ({ itemType, count })).sort((a, b) => b.count - a.count || a.itemType.localeCompare(b.itemType)),
     }
-    if (!best || candidate.points > best.points || (candidate.points === best.points && candidate.attacks > best.attacks)) best = candidate
+    // Départage : le plus de points, puis le plus d'attaques, puis un ordre stable
+    // (indépendant de l'ordre de lecture en base).
+    const better = !best
+      || candidate.points > best.points
+      || (candidate.points === best.points && (candidate.attacks > best.attacks
+        || (candidate.attacks === best.attacks && candidate.userId < best.userId)))
+    if (better) best = candidate
   }
   return best
 }

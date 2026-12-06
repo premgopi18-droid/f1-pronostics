@@ -212,6 +212,8 @@ Même barème pour WDC et WCC :
 
 **Bonus podium** : si les positions P1, P2 et P3 sont toutes les trois exactes → +15 pts supplémentaires (applicable indépendamment pour WDC et WCC).
 
+**Clôture de saison automatique (décision 06/12/2026, #268)** : les points WDC/WCC sont attribués **sans intervention**, dès que **tous** les GP non annulés de la saison sont finalisés (items résolus, délai des commissaires écoulé), jamais la nuit (00 h – 8 h, Paris) et jamais dans le run cron qui vient de finaliser un GP. Garde-fou : on n'écrit rien tant que les classements officiels Jolpica n'intègrent pas la dernière course. Jolpica annonce la nouvelle manche **avant** d'y ajouter les points (constaté à Abu Dhabi 2026) : on vérifie donc que la hausse du total depuis la manche précédente égale exactement les points distribués par la course et le sprint de cette manche, pour le WDC comme pour le WCC (validé sur les fins de saison 2024 et 2025, sprint compris). Sinon, le cron réessaie au passage suivant. Un blocage prolongé est logué, y compris un GP resté non finalisé plus de 7 jours. Le recalcul manuel peut passer outre ce contrôle, jamais un classement vide. Le classement de la ligue devient alors définitif et le champion est annoncé (§3.6). Un recalcul manuel reste possible (`/api/scores/season`, `?season=YYYY` pour une saison passée), sans renvoyer l'annonce.
+
 #### Pondération qualifications vs course
 
 Même barème **par position** (5/2/1) pour les qualifications et la course. En revanche, le **poids total de la course est volontairement plus élevé** : on y pronostique l'ordre complet de la grille (~22 positions) contre le top 10 en qualifications, et le bonus meilleur tour (+7) ne s'applique qu'à la course. La course est donc la session la plus déterminante du week-end — c'est assumé.
@@ -406,6 +408,7 @@ Les notifications sont envoyées via Web Push (standard ouvert, compatible iOS 1
 | Résultats définitifs publiés | À la finalisation du GP (≥ 12 h après le départ, jamais la nuit, #259) — scores finaux avec items résolus |
 | Item joué contre vous | Après la course, en même temps que les résultats définitifs — surprise révélée avec les scores |
 | Classement mis à jour | Après chaque calcul de score (provisoire ou définitif) — fusionné dans la catégorie "Résultats & scores" dans les réglages utilisateur |
+| Champion de ligue (#268) | À la clôture de saison, une fois les points WDC/WCC attribués. Un push **par ligue**, à ses seuls membres, **identique pour tous et sans nommer le champion** (décision 06/12/2026, pour le suspense) : « 🏁 {ligue} : la saison {saison} est bouclée ! » / « Le champion est connu. Ouvre vite pour découvrir qui l'emporte 🏆 ». La révélation se fait dans l'app (animation #270, à venir). Champion = premier du classement final (départage aux positions exactes, §Départage) ; égalité parfaite → **co-champions**. Ligue où personne n'a marqué : pas de push. **Une seule fois par ligue et par saison**, même si un recalcul change le champion. Catégorie « Résultats & scores ». |
 | Annonce produit / nouvelle feature | **Envoi manuel** (admin) — annonce d'une nouvelle feature, d'un correctif notable ou d'un message produit. Opt-in dédié, indépendant du calendrier F1 — voir §Annonces produit ci-dessous. |
 
 > **Préférence « Session imminente »** : l'utilisateur choisit le périmètre de cette notif dans ses réglages — **toutes les sessions** / **sessions à enjeu uniquement** (Sprint Qualifying, Qualifications, Sprint Race, Course — celles où un prono/item se verrouille) / **aucune**. Par défaut : sessions à enjeu. Raison : une notif avant *chaque* session (EL1/2/3 inclus) peut atteindre 6 notifs/week-end dont 3 purement informatives — le choix évite la fatigue tout en couvrant ceux qui veulent tout suivre.
@@ -522,6 +525,8 @@ Architecture prévue :
 
 Objectif explicite post-v1 : suivi cumulatif sur plusieurs saisons dans une même ligue.
 - Palmarès : champion de ligue par saison, records, séries
+  - **Page palmarès par ligue — planifiée (décision 06/12/2026, #269)** : `/leagues/[id]/palmares`, proto validé (champion en titre, podium de la dernière saison, tableau d'honneur dès 2 saisons, saisons dépliables, records de la ligue). Accès depuis la page ligue.
+  - **Animation « révélation du champion » (décision 06/12/2026, #270)** : feux de départ qui s'allument puis s'éteignent, puis coupe, casque du champion et confettis. Elle se lance **à la première ouverture du palmarès** (une fois par membre et par saison) **et à chaque ouverture du push « champion de ligue »** (#268), qui ouvre le palmarès. Tap pour passer à la fin ; `prefers-reduced-motion` affiche directement l'écran final.
 - Historique complet des pronostics et scores
 - Stats personnelles (taux de positions exactes, pilotes les mieux prédits, etc.)
 

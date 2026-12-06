@@ -28,6 +28,7 @@ export interface JolpikaRaceResult {
   Constructor?: JolpikaConstructor   // écurie du pilote pour CETTE course (fiable même en cas de remplacement)
   FastestLap?:  { rank: string }
   laps?:        string   // tours effectués par le pilote (le vainqueur = distance de course)
+  points?:      string   // points marqués sur cette course ("25", "0.5" en course raccourcie)
 }
 
 export interface JolpikaQualifyingResult {
@@ -100,10 +101,25 @@ export interface DriverConstructorLink {
 // Helper HTTP
 // ============================================================
 
-async function jolpikaGet<T>(path: string): Promise<T> {
+// Délai max d'un appel Jolpica « frais » : la clôture de saison tourne dans le run
+// cron (60 s max sur Vercel), un Jolpica lent ne doit pas l'emporter (#268).
+const JOLPICA_FRESH_TIMEOUT_MS = 15_000
+
+interface JolpikaGetOptions {
+  /**
+   * Contourne le cache Next.js et borne la durée de l'appel. Le cache (1 min) est
+   * stale-while-revalidate : il servirait la réponse de l'appel précédent, peut-être
+   * vieille de plusieurs heures quand l'URL est rarement appelée.
+   */
+  fresh?: boolean
+}
+
+async function jolpikaGet<T>(path: string, { fresh = false }: JolpikaGetOptions = {}): Promise<T> {
   const response = await fetch(`${BASE_URL}${path}.json`, {
     headers: F1_API_HEADERS,    // UA par défaut « node » → 403 Cloudflare (#266)
-    next: { revalidate: 60 },   // cache Next.js 1 min
+    ...(fresh
+      ? { cache: 'no-store' as const, signal: AbortSignal.timeout(JOLPICA_FRESH_TIMEOUT_MS) }
+      : { next: { revalidate: 60 } }),   // cache Next.js 1 min
   })
   if (!response.ok) {
     throw new Error(`Jolpica ${path} → HTTP ${response.status}`)
@@ -250,6 +266,29 @@ export async function fetchSprintRaceResults(
   return mapResultRows(results, codeByNumber, mapRaceResult, path)
 }
 
+/** Points distribués aux pilotes par une manche (course + sprint éventuel). */
+export interface RoundPointsAwarded {
+  /** false tant que la course n'a aucun résultat chez Jolpica. */
+  raceClassified: boolean
+  points:         number
+}
+
+// Sert à vérifier qu'un classement officiel intègre bien cette manche (#268) :
+// sa hausse de points doit être exactement celle-ci. Toujours frais (sans cache).
+export async function fetchRoundPointsAwarded(year: number, round: number): Promise<RoundPointsAwarded> {
+  type RaceResponse = { MRData: { RaceTable: { Races: JolpikaRace[] } } }
+  const [race, sprint] = await Promise.all([
+    jolpikaGet<RaceResponse>(`/${year}/${round}/results`, { fresh: true }),
+    jolpikaGet<RaceResponse>(`/${year}/${round}/sprint`, { fresh: true }),
+  ])
+  const raceResults   = race.MRData.RaceTable.Races[0]?.Results ?? []
+  const sprintResults = sprint.MRData.RaceTable.Races[0]?.SprintResults ?? []
+  return {
+    raceClassified: raceResults.length > 0,
+    points:         sumPoints(raceResults) + sumPoints(sprintResults),
+  }
+}
+
 // sprint_qualifying (shootout) : non disponible dans Jolpica — utiliser OpenF1
 // voir lib/f1/openf1.ts
 
@@ -332,38 +371,73 @@ export async function fetchConstructors(year: number): Promise<ConstructorEntry[
   }))
 }
 
-// Classements finaux (ou en cours) WDC — code pilote → position
-export async function fetchDriverStandings(year: number): Promise<Map<string, number>> {
-  const data = await jolpikaGet<{
-    MRData: {
-      StandingsTable: {
-        StandingsLists: {
-          DriverStandings: { position: string; Driver: JolpikaDriver }[]
-        }[]
-      }
-    }
-  }>(`/${year}/driverStandings`)
-  const standings = data.MRData.StandingsTable.StandingsLists[0]?.DriverStandings ?? []
-  return new Map(
-    standings
-      .filter((s) => !!s.Driver.code)
-      .map((s) => [s.Driver.code!, parseInt(s.position, 10)]),
-  )
+/**
+ * Classement officiel (WDC ou WCC) après une manche donnée : code → position, manche
+ * annoncée par Jolpica et total des points distribués.
+ *
+ * ⚠️ Le `round` annoncé par Jolpica ne prouve PAS que la course est intégrée : le
+ * jour du GP d'Abu Dhabi 2026, `/2026/driverStandings` annonçait déjà la manche 23
+ * avec les points de la manche 22 (#268). La fraîcheur se vérifie sur le contenu,
+ * en comparant `totalPoints` à celui de la manche précédente
+ * (cf. `checkOfficialStandings`).
+ */
+export interface OfficialStandings {
+  round:       number | null
+  totalPoints: number
+  positions:   Map<string, number>
 }
 
-// Classements finaux (ou en cours) WCC — code écurie → position
-export async function fetchConstructorStandings(year: number): Promise<Map<string, number>> {
-  const data = await jolpikaGet<{
-    MRData: {
-      StandingsTable: {
-        StandingsLists: {
-          ConstructorStandings: { position: string; Constructor: JolpikaConstructor }[]
-        }[]
-      }
-    }
-  }>(`/${year}/constructorStandings`)
-  const standings = data.MRData.StandingsTable.StandingsLists[0]?.ConstructorStandings ?? []
-  return new Map(standings.map((s) => [toConstructorCode(s.Constructor.constructorId), parseInt(s.position, 10)]))
+// Réponse Jolpica d'un classement : une liste par manche demandée (une seule ici),
+// portant le numéro de manche et les entrées sous `Key`.
+type JolpikaStandingsResponse<Key extends string, Entry> = {
+  MRData: { StandingsTable: { StandingsLists: ({ round: string } & Record<Key, Entry[]>)[] } }
+}
+
+type JolpikaStandingEntry = { position: string; points: string }
+
+function parseStandingsRound(list: { round: string } | undefined): number | null {
+  const round = list ? parseInt(list.round, 10) : NaN
+  return Number.isInteger(round) ? round : null
+}
+
+// Points en décimal : une course raccourcie distribue des demi-points (Spa 2021).
+function sumPoints(entries: readonly { points?: string }[]): number {
+  return entries.reduce((total, entry) => total + (parseFloat(entry.points ?? '') || 0), 0)
+}
+
+// Classement WDC après la manche `round` — code pilote → position. Toujours frais
+// (sans cache) : sert à la clôture de saison.
+export async function fetchDriverStandings(year: number, round: number): Promise<OfficialStandings> {
+  const data = await jolpikaGet<JolpikaStandingsResponse<
+    'DriverStandings', JolpikaStandingEntry & { Driver: JolpikaDriver }
+  >>(`/${year}/${round}/driverStandings`, { fresh: true })
+  const list = data.MRData.StandingsTable.StandingsLists[0]
+  const standings = list?.DriverStandings ?? []
+  return {
+    round:       parseStandingsRound(list),
+    totalPoints: sumPoints(standings),
+    positions: new Map(
+      standings
+        .filter((s) => !!s.Driver.code)
+        .map((s) => [s.Driver.code!, parseInt(s.position, 10)]),
+    ),
+  }
+}
+
+// Classement WCC après la manche `round` — code écurie → position. Toujours frais.
+export async function fetchConstructorStandings(year: number, round: number): Promise<OfficialStandings> {
+  const data = await jolpikaGet<JolpikaStandingsResponse<
+    'ConstructorStandings', JolpikaStandingEntry & { Constructor: JolpikaConstructor }
+  >>(`/${year}/${round}/constructorStandings`, { fresh: true })
+  const list = data.MRData.StandingsTable.StandingsLists[0]
+  const standings = list?.ConstructorStandings ?? []
+  return {
+    round:       parseStandingsRound(list),
+    totalPoints: sumPoints(standings),
+    positions: new Map(
+      standings.map((s) => [toConstructorCode(s.Constructor.constructorId), parseInt(s.position, 10)]),
+    ),
+  }
 }
 
 // Standings fin de saison / en cours — seule source Jolpica qui lie pilote ↔ écurie

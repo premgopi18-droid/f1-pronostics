@@ -588,6 +588,12 @@ export const fr = {
     unsupported: "Notifications push non supportées sur cet appareil.",
     denied: "Notifications bloquées dans les réglages de ton navigateur.",
   },
+  // Push « champion de ligue » en fin de saison (#268) : le même pour tous les
+  // membres, sans nommer le champion. Le suspense se lève à l'ouverture de l'app.
+  championPush: {
+    title: "🏁 {league} : la saison {season} est bouclée !",
+    body:  "Le champion est connu. Ouvre vite pour découvrir qui l'emporte 🏆",
+  },
   whatsNew: {
     title: "Nouveautés",
     back: "Profil",

@@ -29,6 +29,7 @@ import { isPushConfigured, sendPushToAll, sendPushToUser } from '@/lib/push/send
 import { SCOREABLE_SESSION_TYPES, type ResolutionContext } from '@/lib/scoring/types'
 import { t } from '@/lib/i18n'
 import { SESSION_LABEL_KEY } from '@/lib/i18n/session-labels'
+import { closeSeason, type SeasonClosureOutcome } from '@/lib/season/close-season'
 
 // Libellés des notifs push — jeu unique de libellés (#221), formes longues.
 // Fallback `?? session.type` conservé aux sites d'usage pour les types non scorés.
@@ -245,7 +246,26 @@ async function handler(request: Request): Promise<Response> {
       await markGPNotifiedScores(gp.id)
     }
 
+    // ── Clôture de saison (#268) : WDC/WCC + push champion ───────────────
+    // Une fois tous les GP finalisés ; no-op (1 à 2 lectures) le reste du temps.
+    // Jamais dans le run qui vient de finaliser un GP : c'est le plus lourd de la
+    // saison (items de toutes les ligues, push), et la fonction a 60 s. Un run
+    // coupé entre le claim et l'envoi perdrait l'annonce champion. Elle part
+    // donc au passage suivant, dans un run léger.
+    // Isolée : un échec (Jolpica, réseau) ne doit pas masquer le travail du run,
+    // le passage suivant réessaie.
+    let seasonClosure: SeasonClosureOutcome['status'] | 'deferred' | 'error' = 'deferred'
+    if (gpsFinalized === 0) {
+      try {
+        seasonClosure = (await closeSeason(season)).status
+      } catch (error) {
+        console.error('[api/scores/trigger] clôture de saison', error)
+        seasonClosure = 'error'
+      }
+    }
+
     return Response.json({
+      seasonClosure,
       sessionsScored,
       gpsFinalized,
       notified: gpsScoreNotify.length,

@@ -1,8 +1,9 @@
 import 'server-only'
 import webpush from 'web-push'
 import { createServiceClient } from '@/lib/supabase'
+import { fetchAllPaged } from '@/lib/data/fetch-all-paged'
 
-interface PushPayload {
+export interface PushPayload {
   title: string
   body:  string
   url:   string
@@ -53,33 +54,26 @@ async function deliverToSubs(
   )
 }
 
-// PostgREST plafonne le nombre de lignes renvoyées par requête (souvent 1000). Pour les
-// envois de masse (broadcast, imminence, annonces), on lit donc les lignes par pages
-// successives jusqu'à épuisement — sinon les abonnés au-delà du plafond seraient
-// SILENCIEUSEMENT ignorés (aucune erreur, juste un envoi tronqué).
-const PAGE_SIZE = 1000
+// Les envois de masse (broadcast, imminence, annonces) lisent les abonnés par pages
+// (`fetchAllPaged`) : au-delà du plafond PostgREST, ils seraient SILENCIEUSEMENT
+// ignorés.
+//
+// Les `send*` restent NON BLOQUANTS (`bestEffort`) : une lecture d'abonnés en échec est
+// loguée et la notif n'est pas envoyée, mais l'appelant (crons de sync et de scoring)
+// continue. Un push raté ne doit pas stopper le scoring ni la révision des classements.
+// Seul `prepareGroupPush` lève, pour les notifs à usage unique (#268).
+async function bestEffort(label: string, send: () => Promise<void>): Promise<void> {
+  try {
+    await send()
+  } catch (error) {
+    console.error(`[push] ${label} : lecture des abonnés en échec, notification non envoyée`, error)
+  }
+}
 
 // Taille de lot du filtre `.in('user_id', …)` : borne la longueur de l'URL PostgREST
 // quand la liste d'utilisateurs opt-in devient grande (nécessaire dès qu'on pagine
 // les profils au-delà d'une page).
 const USER_ID_BATCH_SIZE = 300
-
-// Lit TOUTES les lignes d'une requête paginable, page par page. `page` doit reconstruire
-// la requête à chaque appel (filtres inclus), appliquer un `.order()` sur une colonne
-// STABLE et UNIQUE (sinon des lignes pourraient être sautées/dupliquées entre pages) puis
-// `.range(from, to)`.
-async function fetchAllPaged<T>(
-  page: (from: number, to: number) => PromiseLike<{ data: T[] | null }>,
-): Promise<T[]> {
-  const rows: T[] = []
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data } = await page(from, from + PAGE_SIZE - 1)
-    if (!data || data.length === 0) break
-    rows.push(...data)
-    if (data.length < PAGE_SIZE) break
-  }
-  return rows
-}
 
 type RawRow = Record<string, unknown>
 
@@ -115,10 +109,12 @@ async function fetchSubscriptionsForUsers(userIds: string[]) {
 export async function sendPushToAll(payload: PushPayload): Promise<void> {
   if (!configureVapid()) return
   const supabase = createServiceClient()
-  const subs = await fetchAllPaged<RawRow>((from, to) =>
-    supabase.from('push_subscriptions').select('endpoint, p256dh, auth_key').order('endpoint').range(from, to),
-  )
-  await deliverToSubs(toSubscriptionRows(subs), payload)
+  await bestEffort('sendPushToAll', async () => {
+    const subs = await fetchAllPaged<RawRow>((from, to) =>
+      supabase.from('push_subscriptions').select('endpoint, p256dh, auth_key').order('endpoint').range(from, to),
+    )
+    await deliverToSubs(toSubscriptionRows(subs), payload)
+  })
 }
 
 // Envoie la notif "session imminente" aux utilisateurs dont la préférence
@@ -131,12 +127,13 @@ export async function sendImminencePush(payload: PushPayload, isStakesSession: b
 
   const scopes = isStakesSession ? ['all', 'stakes-only'] : ['all']
 
-  const profiles = await fetchAllPaged<RawRow>((from, to) =>
-    supabase.from('profiles').select('id').in('notif_imminence_scope', scopes).order('id').range(from, to),
-  )
-  const userIds = profiles.map((p) => p.id as string)
-
-  await deliverToSubs(await fetchSubscriptionsForUsers(userIds), payload)
+  await bestEffort('sendImminencePush', async () => {
+    const profiles = await fetchAllPaged<RawRow>((from, to) =>
+      supabase.from('profiles').select('id').in('notif_imminence_scope', scopes).order('id').range(from, to),
+    )
+    const userIds = profiles.map((p) => p.id as string)
+    await deliverToSubs(await fetchSubscriptionsForUsers(userIds), payload)
+  })
 }
 
 // Envoie à UN abonnement précis (clés déjà en main, sans relire la base). Utile
@@ -158,15 +155,32 @@ export async function sendAnnouncement(payload: PushPayload): Promise<void> {
   if (!configureVapid()) return
   const supabase = createServiceClient()
 
-  const profiles = await fetchAllPaged<RawRow>((from, to) =>
-    supabase.from('profiles').select('id').eq('notif_announcements', true).order('id').range(from, to),
-  )
-  const userIds = profiles.map((p) => p.id as string)
-
-  await deliverToSubs(await fetchSubscriptionsForUsers(userIds), payload)
+  await bestEffort('sendAnnouncement', async () => {
+    const profiles = await fetchAllPaged<RawRow>((from, to) =>
+      supabase.from('profiles').select('id').eq('notif_announcements', true).order('id').range(from, to),
+    )
+    const userIds = profiles.map((p) => p.id as string)
+    await deliverToSubs(await fetchSubscriptionsForUsers(userIds), payload)
+  })
 }
 
 export async function sendPushToUser(userId: string, payload: PushPayload): Promise<void> {
   if (!configureVapid()) return
-  await deliverToSubs(await fetchSubscriptionsForUsers([userId]), payload)
+  await bestEffort('sendPushToUser', async () => {
+    await deliverToSubs(await fetchSubscriptionsForUsers([userId]), payload)
+  })
+}
+
+/**
+ * Push de groupe en deux temps (ex. les membres d'une ligue, #268) : lit d'abord les
+ * abonnements de tout le lot en une fois (LÈVE si la lecture échoue), puis renvoie
+ * l'envoi, qui ne lève jamais. On peut ainsi revendiquer une notif à usage unique
+ * APRÈS avoir lu les destinataires : une lecture en échec ne brûle pas le claim.
+ */
+export async function prepareGroupPush(
+  userIds: readonly string[],
+): Promise<(payload: PushPayload) => Promise<void>> {
+  if (!configureVapid()) return async () => {}
+  const subs = await fetchSubscriptionsForUsers([...userIds])
+  return (payload) => deliverToSubs(subs, payload)
 }

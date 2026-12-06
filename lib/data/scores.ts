@@ -2,15 +2,8 @@ import { createServiceClient } from '@/lib/supabase'
 import { SCOREABLE_SESSION_TYPES } from '@/lib/scoring/types'
 import { isGPReadyToFinalize } from '@/lib/scoring/finalization'
 import type { ScoreKey, SessionScore, SessionType } from '@/lib/scoring/types'
+import type { SeasonScoreEntry } from '@/lib/scoring/season-closure'
 import type { Json } from '@/lib/database.types'
-
-export interface SeasonScoreRow {
-  userId:   string
-  wdcScore: number
-  wdcBonus: number
-  wccScore: number
-  wccBonus: number
-}
 
 // ── Lecture ───────────────────────────────────────────────────────────────
 
@@ -241,7 +234,7 @@ export async function updateFinalScores(
 export async function upsertSeasonScores(
   leagueId: string,
   season:   number,
-  rows:     SeasonScoreRow[],
+  rows:     SeasonScoreEntry[],
 ): Promise<void> {
   const supabase = createServiceClient()
   const now = new Date().toISOString()

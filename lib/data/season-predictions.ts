@@ -1,4 +1,5 @@
 import { createServiceClient } from '@/lib/supabase'
+import { fetchAllPaged } from '@/lib/data/fetch-all-paged'
 
 export type SeasonPredictionType = 'wdc' | 'wcc'
 
@@ -101,18 +102,23 @@ export async function getSeasonDeadlines(
 }
 
 // Toutes les prédictions saison d'un type pour une saison — utilisé par le moteur de scoring.
+// Paginé : une ligne par joueur, toutes ligues confondues, donc au-delà du plafond
+// PostgREST les joueurs suivants marqueraient 0 sans erreur.
 export async function getAllSeasonPredictions(
   season: number,
   type:   SeasonPredictionType,
 ): Promise<Map<string, string[]>> {
   const supabase = createServiceClient()
-  const { data, error } = await supabase
-    .from('season_predictions')
-    .select('user_id, entries')
-    .eq('season', season)
-    .eq('type', type)
-  if (error) throw error
-  return new Map((data ?? []).map((row) => [row.user_id, row.entries as string[]]))
+  const rows = await fetchAllPaged((from, to) =>
+    supabase
+      .from('season_predictions')
+      .select('id, user_id, entries')
+      .eq('season', season)
+      .eq('type', type)
+      .order('id')
+      .range(from, to),
+  )
+  return new Map(rows.map((row) => [row.user_id, row.entries as string[]]))
 }
 
 // Stock d'items saison globaux (wdc_move / wcc_move) — 1 par user par saison, toutes ligues confondues.

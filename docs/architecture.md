@@ -65,8 +65,8 @@
   /api/                             ← Route handlers — crons + callbacks uniquement
     /auth/callback/route.ts         → OAuth callback Supabase
     /f1/sync/route.ts               → synchronisation calendrier + résultats Jolpica
-    /scores/trigger/route.ts        → scoring Phase 1 (base) + Phase 2 (items), notifications
-    /scores/season/route.ts         → scoring saison WDC/WCC (cron)
+    /scores/trigger/route.ts        → scoring Phase 1 (base) + Phase 2 (items), notifications, clôture de saison auto (#268)
+    /scores/season/route.ts         → recalcul forcé de la clôture de saison (manuel)
     /dev/seed-predictions/route.ts  → seed prédictions de test (dev uniquement)
     /dev/seed-items/route.ts        → seed items de test + reset GP (dev uniquement)
 
@@ -77,7 +77,8 @@
     base-score.ts              → computeBaseScore, computeFastestLap, computeSessionBaseScore
     resolve-items.ts           → pipeline §3 (shield → block → wildcard → double → bonus)
     season-score.ts            → computeSeasonScore (WDC/WCC)
-    (tests co-localisés : base-score.test.ts, resolve-items.test.ts, season-score.test.ts)
+    season-closure.ts          → assessSeasonCompletion (tous les GP finalisés), checkOfficialStandings (fraîcheur Jolpica par les points), computeLeagueSeasonScores (#268)
+    (tests co-localisés : base-score.test.ts, resolve-items.test.ts, season-score.test.ts, season-closure.test.ts)
 
   /data/                       ← PERSISTANCE — le seul endroit qui touche Supabase
     predictions.ts             → getPredictionsForSession, getFastestLapPrediction
@@ -86,6 +87,8 @@
     items.ts                   → getItemsForGP, markItemsResolved, insertPlayedItem
     scores.ts                  → upsertBaseScores, updateFinalScores, getPendingItemResolutions
     leagues.ts                 → getActiveLeagues, getLeagueMembers
+    season-closure.ts          → getSeasonGPs, isSeasonClosed, markSeasonClosed, claimChampionNotification, lectures groupées par saison (#268)
+    fetch-all-paged.ts         → fetchAllPaged — lecture paginée (plafond PostgREST de 1000 lignes), lève à la 1re erreur
     f1-sync.ts                 → upsertGrandsPrix, upsertSessions, confirmSessionResults, helpers notifications
 
   /f1/
@@ -94,7 +97,11 @@
     cached.ts                  → cache Next.js pour pilotes/constructeurs (revalidateTag)
 
   /leagues/
-    standings.ts               → buildStandings — agrégation classement (lecture UI, pas /lib/data/)
+    standings.ts               → buildStandings, compareStandings — agrégation classement (lecture UI, pas /lib/data/)
+    champions.ts               → selectChampions (co-champions), buildChampionPush — push identique pour tous, sans nommer le champion (#268)
+
+  /season/
+    close-season.ts            → closeSeason — orchestration de la clôture (data + scoring + push), appelée par les routes trigger et season
 
   /profile/
     avatars.ts                 → liste des avatars disponibles
@@ -102,7 +109,7 @@
   nav.ts                       → DOMAINE PUR — isActiveRoute, isHiddenRoute, isHighlightedTab (logique BottomNav, + nav.test.ts)
 
   /push/
-    send.ts                    → sendPushToAll, sendPushToUser (Web Push API)
+    send.ts                    → sendPushToAll, sendPushToUser, prepareGroupPush (abonnés lus d'abord et lève, envoi ensuite : notifs à usage unique) ; les send* restent non bloquants (erreur de lecture logguée) (Web Push API)
 
   /api/
     cron.ts                    → getCurrentSeason(), isCronAuthorized()

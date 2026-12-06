@@ -4,12 +4,30 @@ import {
   RESULTS_REVISION_FREEZE_MS,
   finalizationDeadline,
   isGPReadyToFinalize,
+  isQuietHour,
   isResultsRevisionOpen,
   nextLocalHourAfter,
 } from './finalization'
 
 const HOUR_MS = 60 * 60 * 1000
 const at = (iso: string) => new Date(iso).getTime()
+
+describe('isQuietHour', () => {
+  it('nuit à Paris (heure d’hiver, UTC+1) : minuit à 7 h 59', () => {
+    expect(isQuietHour(at('2026-12-06T23:00:00Z'))).toBe(true)  // 00:00 Paris
+    expect(isQuietHour(at('2026-12-07T06:59:00Z'))).toBe(true)  // 07:59 Paris
+  })
+
+  it('jour à Paris : à partir de 8 h, jusqu’à 23 h 59', () => {
+    expect(isQuietHour(at('2026-12-07T07:00:00Z'))).toBe(false) // 08:00 Paris
+    expect(isQuietHour(at('2026-12-06T22:59:00Z'))).toBe(false) // 23:59 Paris
+  })
+
+  it('heure d’été (UTC+2) : 6 h UTC = 8 h à Paris', () => {
+    expect(isQuietHour(at('2026-07-05T05:59:00Z'))).toBe(true)
+    expect(isQuietHour(at('2026-07-05T06:00:00Z'))).toBe(false)
+  })
+})
 
 describe('nextLocalHourAfter', () => {
   it('lendemain 8 h à Paris, en heure d\'hiver (UTC+1)', () => {

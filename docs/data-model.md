@@ -543,6 +543,37 @@ Calculé en fin de saison une fois les résultats WDC/WCC officiels.
 
 **Index :** `(league_id)`
 
+**Calcul (#268)** : automatique. Le cron `/api/scores/trigger` lance la clôture de saison (`lib/season/close-season.ts`) dès que tous les GP non annulés sont finalisés, à condition que les classements officiels Jolpica intègrent bien la dernière course (hausse du total de points depuis la manche précédente égale aux points distribués par la course + le sprint). Recalcul manuel possible via `/api/scores/season`.
+
+---
+
+### `season_closures`
+
+Marqueur « saison clôturée » (#268). Posé après le calcul de `season_scores` et l'envoi des push champion. Tant qu'il existe, le cron ne relance plus la clôture.
+
+| Colonne | Type | Notes |
+|---|---|---|
+| season | INTEGER PK | |
+| closed_at | TIMESTAMPTZ | date de la première clôture (gardée lors d'un recalcul) |
+
+**RLS :** activée sans policy, grants retirés à `anon` / `authenticated`. Lue et écrite par `service_role` uniquement.
+
+---
+
+### `league_champion_notifications`
+
+Claim atomique du push « champion de ligue » (#268) : une ligne par ligue et par saison, insérée avec `ON CONFLICT DO NOTHING` avant l'envoi. Un recalcul ne renvoie jamais le push.
+
+| Colonne | Type | Notes |
+|---|---|---|
+| league_id | UUID FK → leagues | `ON DELETE CASCADE` |
+| season | INTEGER | |
+| notified_at | TIMESTAMPTZ | |
+
+**Contrainte :** PRIMARY KEY (league_id, season)
+
+**RLS :** activée sans policy, grants retirés à `anon` / `authenticated`. Lue et écrite par `service_role` uniquement.
+
 ---
 
 ## Leaderboard (requête, pas de table)
@@ -660,7 +691,7 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 
 ---
 
-## Récapitulatif des 21 tables
+## Récapitulatif des 23 tables
 
 | # | Table | Domaine |
 |---|---|---|
@@ -685,3 +716,5 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 | 19 | `items_played` | Items |
 | 20 | `scores` | Scores |
 | 21 | `season_scores` | Scores |
+| 22 | `season_closures` | Scores |
+| 23 | `league_champion_notifications` | Scores |

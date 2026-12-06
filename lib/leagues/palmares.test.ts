@@ -268,3 +268,29 @@ describe('buildPalmares — cas limites relevés en revue', () => {
     expect(holder(forward)).toBe(holder(backward))
   })
 })
+
+describe('buildPalmares — égalités parfaites (#275)', () => {
+  it('deux 3es ex æquo : tous les deux comptent un podium', () => {
+    const view = buildPalmares(input({
+      members: ['a', 'b', 'c', 'd'].map((userId) => member(userId, 2026)),
+      scores: [
+        score('a', gp(2026, 1), 40), score('b', gp(2026, 1), 30),
+        score('c', gp(2026, 1), 20, 2), score('d', gp(2026, 1), 20, 2),
+      ],
+      seasonTotals: [total('a', 2026, 0)],
+    }))
+    const podiums = Object.fromEntries(view.honours.map((entry) => [entry.userId, entry.podiums]))
+    expect(podiums).toEqual({ a: 1, b: 1, c: 1, d: 1 })
+  })
+})
+
+describe('buildPalmares — podiums mérités (#275)', () => {
+  it('membres inactifs à 0 point : jamais de podium au tableau d’honneur', () => {
+    const view = buildPalmares(input({
+      members: ['a', 'b', 'c', 'd', 'e'].map((userId) => member(userId, 2026)),
+      scores: [score('a', gp(2026, 1), 100), score('b', gp(2026, 1), 50)],
+      seasonTotals: [total('a', 2026, 0)],
+    }))
+    expect(view.honours.map((entry) => entry.userId).sort()).toEqual(['a', 'b'])
+  })
+})

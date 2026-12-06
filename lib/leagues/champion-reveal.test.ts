@@ -169,3 +169,12 @@ describe('buildRevealCopy', () => {
     expect(buildRevealCopy(outcome([standing('lea', 100)]), 'lea', context).subtitle).toBe('100 pts. Le titre est à toi.')
   })
 })
+
+describe('buildRevealCopy — égalités parfaites (#275)', () => {
+  it('deux 2es ex æquo : même place pour les deux, dans le texte comme dans les poursuivants', () => {
+    const tied = outcome([standing('lea', 612, 41), standing('me', 587, 38), standing('romain', 587, 38), standing('karim', 533)])
+    const copy = buildRevealCopy(tied, 'romain', context)
+    expect(copy.subtitle).toBe('Tu finis 2e, à 25 pts. La revanche commence la saison prochaine.')
+    expect(copy.chasers.map(({ position }) => position)).toEqual([2, 2])
+  })
+})

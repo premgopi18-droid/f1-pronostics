@@ -13,8 +13,32 @@ const REDUCE_MOTION_EVENT = 'reduce-motion-change'
 
 /** Override explicite de l'utilisateur (`true`/`false`), ou `null` si non défini. */
 export function getReduceMotionOverride(): boolean | null {
-  const raw = localStorage.getItem(REDUCE_MOTION_STORAGE_KEY)
-  return raw === null ? null : raw === 'true'
+  try {
+    const raw = localStorage.getItem(REDUCE_MOTION_STORAGE_KEY)
+    return raw === null ? null : raw === 'true'
+  } catch {
+    // Stockage bloqué (navigation privée, réglages) : pas d'override, la préférence
+    // système s'applique seule. Lu aussi pendant le rendu (useSyncExternalStore).
+    return null
+  }
+}
+
+/**
+ * S'abonne aux changements de la préférence effective : système, override dans cet
+ * onglet (`reduce-motion-change`) ou dans un autre (`storage`). Pour
+ * `useSyncExternalStore(subscribeReducedMotion, resolveReducedMotion, …)`, qui lit la
+ * préférence dès le premier rendu client, sans attendre un effet.
+ */
+export function subscribeReducedMotion(onChange: () => void): () => void {
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+  query.addEventListener('change', onChange)
+  window.addEventListener('storage', onChange)
+  window.addEventListener(REDUCE_MOTION_EVENT, onChange)
+  return () => {
+    query.removeEventListener('change', onChange)
+    window.removeEventListener('storage', onChange)
+    window.removeEventListener(REDUCE_MOTION_EVENT, onChange)
+  }
 }
 
 /**

@@ -71,6 +71,7 @@ export function PreparationView({
             season={finishedSeason}
             currentUserId={currentUserId}
             title={t('leagueDetail.finalStandingsTitle', { season: finishedSeason })}
+            showLive={false}
           />
         </div>
 

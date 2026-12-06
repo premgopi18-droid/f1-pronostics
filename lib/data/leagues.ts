@@ -2,6 +2,7 @@ import { createServiceClient } from '@/lib/supabase'
 import { ITEM_USES_PER_SEASON } from '@/lib/scoring/constants'
 import { leagueJoinStatus, type LeaguePreviewStatus } from '@/lib/leagues/join-status'
 import {
+  joinBlocker,
   joinTargetSeason,
   seatsTaken,
   visibleMembershipSeasons,
@@ -208,13 +209,10 @@ export async function joinLeagueByCode(
 
   const season = joinTargetSeason(phase)
   const holders = await loadSeatHolders(league.id, phase)
-  // Déjà membre de la saison courante ou déjà inscrit pour la suivante.
-  if (holders.some((holder) => holder.user_id === userId)) throw new LeagueDataError('already_member')
-  // En intersaison, le trigger `enforce_max_members` ne compte que les inscrits en
-  // N+1 : les membres de N, reconduits au 1er janvier, doivent compter aussi.
-  if (seatsTaken(holders.map((holder) => holder.user_id)) >= league.max_members) {
-    throw new LeagueDataError('full')
-  }
+  // Contrôle applicatif pour un message clair ; la garantie, sous verrou, est dans le
+  // trigger `enforce_max_members` (P0001 ci-dessous), qui applique la même règle.
+  const blocker = joinBlocker(holders.map((holder) => holder.user_id), userId, league.max_members)
+  if (blocker) throw new LeagueDataError(blocker)
 
   const { error: memberError } = await supabase
     .from('league_members')

@@ -14,7 +14,7 @@ import { ReadinessSection } from './readiness-section'
 import { PalmaresEntryCard } from './palmares-entry-card'
 import { summarizePalmaresEntry } from '@/lib/leagues/palmares-entry'
 import { buildNextSeasonHolders, leagueSeasonForViewer } from '@/lib/leagues/intersaison'
-import { getSeasonPhase } from '@/lib/season/season-phase'
+import { getSeasonPhaseForDisplay } from '@/lib/season/season-phase'
 import { PreparationView } from './preparation-view'
 import { NextSeasonRoster } from './next-season-roster'
 import type { RevealTrigger } from '@/lib/leagues/champion-reveal'
@@ -116,7 +116,7 @@ export default async function LeaguePage({
       .select('user_id, is_admin, profiles!user_id ( pseudo, avatar_key, avatar_url )')
       .eq('league_id', id)
       .eq('season', season + 1),
-    getSeasonPhase(supabase, season),
+    getSeasonPhaseForDisplay(supabase, season),
   ])
 
   if (!league) notFound()
@@ -280,6 +280,7 @@ export default async function LeaguePage({
           season={season}
           currentUserId={userId}
           title={seasonPhase.currentClosed ? t('leagueDetail.finalStandingsTitle', { season }) : undefined}
+          showLive={!seasonPhase.currentClosed}
         />
 
         <PalmaresEntryCard leagueId={id} summary={palmaresSummary} />

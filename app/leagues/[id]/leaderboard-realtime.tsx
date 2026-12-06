@@ -18,6 +18,7 @@ export function LeaderboardRealtime({
   season,
   currentUserId,
   title,
+  showLive = true,
 }: {
   initialStandings: Standing[]
   members:          MemberRow[]
@@ -27,6 +28,8 @@ export function LeaderboardRealtime({
   currentUserId:    string
   /** Titre de section ; par défaut « Classement saison ». */
   title?:           string
+  /** Pastille « En direct » ; false pour un classement final figé (intersaison). */
+  showLive?:        boolean
 }) {
   const [standings, setStandings] = useState(initialStandings)
   const [isLive, setIsLive]       = useState(false)
@@ -88,7 +91,7 @@ export function LeaderboardRealtime({
         >
           {title ?? t('leagueDetail.leaderboardTitle')}
         </h2>
-        {isLive && (
+        {showLive && isLive && (
           <span className="flex items-center gap-1.5 text-2xs text-success">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-success" aria-hidden />
             {t('leagueDetail.liveLabel')}

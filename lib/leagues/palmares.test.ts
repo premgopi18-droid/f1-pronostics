@@ -268,3 +268,15 @@ describe('buildPalmares — cas limites relevés en revue', () => {
     expect(holder(forward)).toBe(holder(backward))
   })
 })
+
+describe('buildPalmares — intersaison (#272)', () => {
+  it('saison terminée pour toute l’app mais pas de points dans cette ligue (créée en décembre) → aucun aperçu « en cours »', () => {
+    const view = buildPalmares(input({
+      members:           [member('creator', 2026)],
+      currentSeasonOver: true,
+      currentSeasonGps:  [{ name: 'Abu Dhabi', round: 23, finalized: true }],
+    }))
+    expect(view.currentSeason).toBeNull()
+    expect(view.closedSeasons).toEqual([])
+  })
+})

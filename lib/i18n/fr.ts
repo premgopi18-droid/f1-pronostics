@@ -364,11 +364,11 @@ export const fr = {
     finalStandingsTitle: "CLASSEMENT FINAL {season}",
     finalStandingsNote: "Tu rejoins la ligue pour {next} : voici où elle en est restée.",
     nextRosterTitle: "INSCRITS POUR {season}",
-    nextRosterCount: "{count} membres",
+    nextRosterCountOne: "1 membre",
+    nextRosterCountMany: "{count} membres",
     nextRosterNewcomersOne: "dont {names}, qui arrive",
     nextRosterNewcomersMany: "dont {names}, qui arrivent",
     nextRosterCarryOver: "Les membres {season} seront reconduits le 1er janvier.",
-    newcomerBadge: "Nouveau",
   },
   // Palmarès d'une ligue (#269) — page /leagues/[id]/palmares et carte d'accès.
   palmares: {

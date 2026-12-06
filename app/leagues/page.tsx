@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import { GP_ITEM_TYPES, computeMyRank, computeMyPoints, type GpItemType, type LeagueSummary } from "@/lib/leagues/league-list";
 import { LeagueCard, AddLeagueCard } from "@/app/components/league-card";
 import { pickVisibleMemberships, seatsTaken } from "@/lib/leagues/intersaison";
-import { getSeasonPhase } from "@/lib/season/season-phase";
+import { getSeasonPhaseForDisplay } from "@/lib/season/season-phase";
 
 export default async function LeaguesPage() {
   const season = getCurrentSeason();
@@ -25,7 +25,7 @@ export default async function LeaguesPage() {
       .eq("user_id", userId)
       .in("season", [season, season + 1])
       .order("joined_at", { ascending: true }),
-    getSeasonPhase(supabase, season),
+    getSeasonPhaseForDisplay(supabase, season),
   ]);
 
   const memberships = pickVisibleMemberships(rawMemberships ?? [], phase);

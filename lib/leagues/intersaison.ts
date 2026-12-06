@@ -82,6 +82,21 @@ export function buildNextSeasonHolders<Member extends { user_id: string; profile
 }
 
 /**
+ * Ce qui empêche ce joueur de rejoindre maintenant, ou null s'il peut. `holderIds` :
+ * les joueurs qui occupent une place pour la saison cible (membres de la saison
+ * courante, et en intersaison aussi les inscrits de la suivante).
+ */
+export function joinBlocker(
+  holderIds:  readonly string[],
+  userId:     string,
+  maxMembers: number,
+): 'already_member' | 'full' | null {
+  if (holderIds.includes(userId)) return 'already_member'
+  if (seatsTaken(holderIds) >= maxMembers) return 'full'
+  return null
+}
+
+/**
  * Places occupées pour la saison cible. En intersaison, les membres de N seront
  * reconduits au 1er janvier : ils comptent déjà, en plus des nouveaux venus inscrits
  * en N+1 (chaque joueur une seule fois). La reconduction ne peut ainsi jamais

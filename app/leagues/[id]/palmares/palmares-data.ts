@@ -1,6 +1,7 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase'
 import { fetchAllPaged } from '@/lib/data/fetch-all-paged'
+import { getSeasonPhaseForDisplay } from '@/lib/season/season-phase'
 import type { PalmaresInput } from '@/lib/leagues/palmares'
 import { REVEAL_TRIGGERS, isRevealTrigger, type RevealTrigger } from '@/lib/leagues/champion-reveal'
 
@@ -28,7 +29,7 @@ export async function loadPalmaresData(
 ): Promise<PalmaresData | null> {
   const supabase = await createClient()
 
-  const [leagueResult, membersResult, scores, totalsResult, gpsResult, revealResult, championsResult] = await Promise.all([
+  const [leagueResult, membersResult, scores, totalsResult, gpsResult, revealResult, championsResult, seasonPhase] = await Promise.all([
     supabase.from('leagues').select('name').eq('id', leagueId).maybeSingle(),
     supabase
       .from('league_members')
@@ -66,6 +67,7 @@ export async function loadPalmaresData(
       .eq('league_id', leagueId)
       .eq('season', currentSeason)
       .limit(1),
+    getSeasonPhaseForDisplay(supabase, currentSeason),
   ])
 
   // Une erreur de lecture ne doit jamais passer pour une absence de données : une
@@ -89,6 +91,7 @@ export async function loadPalmaresData(
     currentSeasonChampionsRecorded: !revealReadFailed && (championsResult.data ?? []).length > 0,
     input: {
       currentSeason,
+      currentSeasonOver: seasonPhase.currentClosed,
       members: (members ?? []).map((member) => ({
         season:   member.season,
         user_id:  member.user_id,

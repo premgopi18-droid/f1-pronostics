@@ -14,7 +14,7 @@ import { getCurrentGpWithView } from '@/lib/data/current-gp'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
 import { pickVisibleMemberships } from '@/lib/leagues/intersaison'
-import { getSeasonPhase } from '@/lib/season/season-phase'
+import { getSeasonPhaseForDisplay } from '@/lib/season/season-phase'
 
 export default async function HomePage() {
   const supabase = await createClient()
@@ -31,7 +31,7 @@ export default async function HomePage() {
       .in('season', [season, season + 1]),
     getCurrentGpWithView(season),
     getPreviousGpCard(userId, season),
-    getSeasonPhase(supabase, season),
+    getSeasonPhaseForDisplay(supabase, season),
   ])
 
   const pseudo = profile?.pseudo ?? ''

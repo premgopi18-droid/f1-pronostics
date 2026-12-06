@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   buildNextSeasonHolders,
+  joinBlocker,
   joinTargetSeason,
   leagueSeasonForViewer,
   pickVisibleMemberships,
@@ -84,5 +85,20 @@ describe('seatsTaken', () => {
   })
   it('aucun membre → 0', () => {
     expect(seatsTaken([])).toBe(0)
+  })
+})
+
+describe('joinBlocker', () => {
+  it('membre de la saison courante (ou déjà inscrit pour la suivante) → déjà membre', () => {
+    expect(joinBlocker(['lea', 'me'], 'me', 20)).toBe('already_member')
+  })
+  it('intersaison : membres de N + nouveaux venus remplissent la ligue → pleine', () => {
+    expect(joinBlocker(['lea', 'me', 'romain', 'max'], 'zoe', 4)).toBe('full')
+  })
+  it('un joueur présent en N et en N+1 ne prend qu’une place', () => {
+    expect(joinBlocker(['lea', 'me', 'me'], 'zoe', 3)).toBeNull()
+  })
+  it('place libre → peut rejoindre', () => {
+    expect(joinBlocker(['lea'], 'zoe', 20)).toBeNull()
   })
 })

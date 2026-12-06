@@ -46,7 +46,9 @@ export function NextSeasonRoster({
         </div>
         <p className="min-w-0 text-sm text-text-secondary">
           <span className="font-semibold text-foreground">
-            {t('leagueDetail.nextRosterCount', { count: holders.length })}
+            {holders.length === 1
+              ? t('leagueDetail.nextRosterCountOne')
+              : t('leagueDetail.nextRosterCountMany', { count: holders.length })}
           </span>
           {newcomersText && <> {newcomersText}</>}
           <span className="block text-xs text-text-muted">

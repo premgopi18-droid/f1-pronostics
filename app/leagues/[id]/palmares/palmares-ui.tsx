@@ -20,6 +20,9 @@ export function PalmaresSection({ id, title, children }: { id: string; title: st
 /** Épaisseur de l'anneau doré du champion (px). */
 const CHAMPION_RING_PX = 3
 
+/** Titre de la page : reprend le focus à la fermeture de l'animation du champion (#270). */
+export const PALMARES_TITLE_ID = 'palmares-title'
+
 /** Icônes du palmarès (px) : chevrons de navigation et de dépliage, petites coupes. */
 export const PALMARES_ICON_SIZE = { back: 20, chevron: 18, cup: 14 } as const
 

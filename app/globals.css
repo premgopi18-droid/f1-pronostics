@@ -244,9 +244,6 @@ body {
   0%, 100% { box-shadow: 0 0 6px 1px color-mix(in srgb, var(--destructive) 55%, transparent); }
   50% { box-shadow: 0 0 10px 3px color-mix(in srgb, var(--destructive) 85%, transparent); }
 }
-/* Tracé de circuit qui se dessine au chargement (stroke-dashoffset). Le path pose
-   pathLength=1 + stroke-dasharray:1 : l'état de base (offset:0) est le tracé complet
-   visible → si l'animation est coupée (reduced-motion), le circuit reste affiché. */
 /* Révélation du champion (#270). Confettis : chaque pièce porte sa dérive (--bx-dx)
    et sa rotation (--bx-rot) en variables inline. Coupés par les règles reduced-motion
    (le composant ne les rend de toute façon pas dans ce cas). */
@@ -258,6 +255,9 @@ body {
   from { opacity: 0.35; }
   to   { opacity: 0; }
 }
+/* Tracé de circuit qui se dessine au chargement (stroke-dashoffset). Le path pose
+   pathLength=1 + stroke-dasharray:1 : l'état de base (offset:0) est le tracé complet
+   visible → si l'animation est coupée (reduced-motion), le circuit reste affiché. */
 @keyframes bx-draw {
   from { stroke-dashoffset: 1; }
   to { stroke-dashoffset: 0; }

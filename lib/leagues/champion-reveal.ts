@@ -27,13 +27,39 @@ export function celebratedSeason(latestClosedSeason: number | null, currentSeaso
   return latestClosedSeason !== null && latestClosedSeason === currentSeason ? latestClosedSeason : null
 }
 
-/** L'animation se joue si la saison vient de se terminer et que ce déclencheur n'a pas encore servi. */
+/**
+ * Le spectateur peut-il voir l'animation de cette saison ? Même règle pour la page
+ * palmarès, la pastille « Nouveau » de la carte et la Server Action :
+ * - la saison vient de se terminer (sinon `season` est null) ;
+ * - ses champions sont enregistrés : la clôture les écrit juste avant le push, donc
+ *   rien n'est révélé avant l'annonce (#268) ;
+ * - le spectateur l'a jouée : il a des points de fin de saison, écrits pour chaque
+ *   membre au moment de la clôture. Un joueur arrivé après n'a rien à découvrir.
+ */
+export function isRevealEligible(input: {
+  season:             number | null
+  championsRecorded:  boolean
+  viewerHasSeasonTotal: boolean
+}): boolean {
+  return input.season !== null && input.championsRecorded && input.viewerHasSeasonTotal
+}
+
+/** L'animation s'ouvre d'elle-même si le spectateur y a droit et que ce déclencheur n'a pas encore servi. */
 export function shouldAutoPlayReveal(
-  season:       number | null,
+  eligible:     boolean,
   trigger:      RevealTrigger,
   seenTriggers: ReadonlySet<RevealTrigger>,
 ): boolean {
-  return season !== null && !seenTriggers.has(trigger)
+  return eligible && !seenTriggers.has(trigger)
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Validation des entrées de la Server Action (endpoint public : rien n'est supposé). */
+export function isValidRevealRequest(leagueId: unknown, season: unknown, trigger: unknown): boolean {
+  return typeof leagueId === 'string' && UUID_PATTERN.test(leagueId)
+    && Number.isInteger(season)
+    && isRevealTrigger(trigger)
 }
 
 // ── Minutage ───────────────────────────────────────────────────────────────

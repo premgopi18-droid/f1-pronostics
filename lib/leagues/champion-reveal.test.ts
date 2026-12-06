@@ -4,7 +4,9 @@ import {
   buildRevealCopy,
   celebratedSeason,
   countUpValue,
+  isRevealEligible,
   isRevealTrigger,
+  isValidRevealRequest,
   lampOnDelays,
   revealTriggerFromParam,
   shouldAutoPlayReveal,
@@ -56,10 +58,49 @@ describe('déclenchement', () => {
   })
 
   it('chaque déclencheur une fois : l’autre reste disponible (2 fois max)', () => {
-    expect(shouldAutoPlayReveal(2026, 'push', new Set())).toBe(true)
-    expect(shouldAutoPlayReveal(2026, 'push', new Set(['push']))).toBe(false)
-    expect(shouldAutoPlayReveal(2026, 'palmares', new Set(['push']))).toBe(true)
-    expect(shouldAutoPlayReveal(null, 'palmares', new Set())).toBe(false)
+    expect(shouldAutoPlayReveal(true, 'push', new Set())).toBe(true)
+    expect(shouldAutoPlayReveal(true, 'push', new Set(['push']))).toBe(false)
+    expect(shouldAutoPlayReveal(true, 'palmares', new Set(['push']))).toBe(true)
+    expect(shouldAutoPlayReveal(true, 'palmares', new Set(['push', 'palmares']))).toBe(false)
+    expect(shouldAutoPlayReveal(false, 'palmares', new Set())).toBe(false)
+  })
+})
+
+describe('isRevealEligible — règle commune page / carte / Server Action', () => {
+  const eligible = { season: 2026, championsRecorded: true, viewerHasSeasonTotal: true }
+
+  it('saison qui vient de se terminer, champions enregistrés, spectateur l’ayant jouée → oui', () => {
+    expect(isRevealEligible(eligible)).toBe(true)
+  })
+
+  it('en cours de saison (pas de saison célébrée) → non', () => {
+    expect(isRevealEligible({ ...eligible, season: null })).toBe(false)
+  })
+
+  it('champions pas encore enregistrés (clôture en cours, push pas encore parti) → non, pas de divulgâchage', () => {
+    expect(isRevealEligible({ ...eligible, championsRecorded: false })).toBe(false)
+  })
+
+  it('arrivé après la clôture (aucun point de fin de saison) → non, rien à découvrir', () => {
+    expect(isRevealEligible({ ...eligible, viewerHasSeasonTotal: false })).toBe(false)
+  })
+})
+
+describe('isValidRevealRequest — entrées de la Server Action', () => {
+  const leagueId = '0f8fad5b-d9cb-469f-a165-70867728950e'
+
+  it('accepte une requête bien formée', () => {
+    expect(isValidRevealRequest(leagueId, 2026, 'push')).toBe(true)
+    expect(isValidRevealRequest(leagueId, 2026, 'palmares')).toBe(true)
+  })
+
+  it('rejette un identifiant de ligue malformé, une saison non entière, un déclencheur inconnu', () => {
+    expect(isValidRevealRequest('league-1', 2026, 'push')).toBe(false)
+    expect(isValidRevealRequest(`${leagueId}' or 1=1`, 2026, 'push')).toBe(false)
+    expect(isValidRevealRequest(leagueId, 2026.5, 'push')).toBe(false)
+    expect(isValidRevealRequest(leagueId, '2026', 'push')).toBe(false)
+    expect(isValidRevealRequest(leagueId, 2026, 'admin')).toBe(false)
+    expect(isValidRevealRequest(42, 2026, 'push')).toBe(false)
   })
 })
 

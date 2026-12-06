@@ -439,6 +439,7 @@ export const fr = {
     subSpectator: "{points} pts au classement final.",
     pointsUnit: "pts",
     cta: "Voir le palmarès",
+    close: "Fermer",
   },
   admin: {
     pageTitle: "Paramètres admin",

@@ -28,8 +28,8 @@ export interface PalmaresEntrySummary {
 export function summarizePalmaresEntry(
   rows:          readonly SeasonChampionRow[],
   currentSeason: number,
-  /** Animation déjà vue via le palmarès (déclencheur « palmares ») pour la saison courante. */
-  revealSeenFromApp: boolean,
+  /** Animation du champion à découvrir en entrant par l'app : saison jouée, pas encore vue (#270). */
+  revealPendingFromApp: boolean,
 ): PalmaresEntrySummary {
   const seasons = [...new Set(rows.map((row) => row.season))].sort((a, b) => b - a)
   const latestSeason = seasons[0]
@@ -47,6 +47,6 @@ export function summarizePalmaresEntry(
       championPseudos: champions.map((champion) => champion.pseudo).sort((a, b) => a.localeCompare(b)),
       titles,
     },
-    isNew: latestSeason === currentSeason && !revealSeenFromApp,
+    isNew: latestSeason === currentSeason && revealPendingFromApp,
   }
 }

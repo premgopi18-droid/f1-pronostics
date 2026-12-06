@@ -230,7 +230,9 @@ export default async function LeaguePage({
               pseudo:  row.profiles?.pseudo ?? '?',
             })),
             season,
-            myPalmaresReveal !== null,
+            // À découvrir : saison jouée (points de fin de saison écrits à la clôture)
+            // et animation pas encore vue en entrant par l'app.
+            normalizedSeasonScores.some((row) => row.user_id === userId) && myPalmaresReveal === null,
           )}
         />
 

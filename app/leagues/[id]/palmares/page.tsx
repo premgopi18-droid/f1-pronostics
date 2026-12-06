@@ -10,6 +10,7 @@ import { FROM_PUSH_PARAM } from '@/lib/leagues/champions'
 import {
   buildRevealCopy,
   celebratedSeason,
+  isRevealEligible,
   revealTriggerFromParam,
   shouldAutoPlayReveal,
 } from '@/lib/leagues/champion-reveal'
@@ -19,7 +20,7 @@ import { ChampionHero, RaceStrip, RunningHero } from './champion-hero'
 import { SeasonPodium } from './season-podium'
 import { HonourRoll, SeasonList } from './season-list'
 import { RecordsGrid } from './records-grid'
-import { PALMARES_ICON_SIZE, PalmaresSection } from './palmares-ui'
+import { PALMARES_ICON_SIZE, PALMARES_TITLE_ID, PalmaresSection } from './palmares-ui'
 
 /** Le tableau d'honneur n'a de sens qu'à partir de deux saisons terminées. */
 const MIN_SEASONS_FOR_HONOURS = 2
@@ -52,13 +53,15 @@ export default async function PalmaresPage({
     ? view.honours.find((entry) => entry.userId === latest.champions[0].user_id)?.titles ?? null
     : null
 
-  // Animation du champion (#270) : seulement pour une saison qui vient de se terminer,
-  // et pour un membre qui l'a jouée (un nouveau venu n'a rien à découvrir).
+  // Animation du champion (#270) : même règle que la Server Action (isRevealEligible).
   const revealSeason = celebratedSeason(latest?.season ?? null, currentSeason)
-  const viewerPlayedRevealSeason = data.input.members.some(
-    (member) => member.user_id === userId && member.season === revealSeason,
-  )
-  const showReveal = latest !== undefined && revealSeason !== null && viewerPlayedRevealSeason
+  const showReveal = latest !== undefined && isRevealEligible({
+    season:               revealSeason,
+    championsRecorded:    data.currentSeasonChampionsRecorded,
+    viewerHasSeasonTotal: data.input.seasonTotals.some(
+      (row) => row.user_id === userId && row.season === revealSeason,
+    ),
+  })
 
   return (
     <main className="flex flex-1 flex-col px-page pt-2 pb-6">
@@ -67,7 +70,7 @@ export default async function PalmaresPage({
           <ChevronLeft size={PALMARES_ICON_SIZE.back} aria-hidden />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col">
-          <h1 className="font-display text-xl font-bold leading-tight text-foreground">{t('palmares.title')}</h1>
+          <h1 id={PALMARES_TITLE_ID} tabIndex={-1} className="font-display text-xl font-bold leading-tight text-foreground focus:outline-none">{t('palmares.title')}</h1>
           <p className="truncate text-xs text-text-secondary">{subtitle}</p>
         </div>
       </div>
@@ -115,12 +118,13 @@ export default async function PalmaresPage({
           état si la page est rafraîchie pendant l'animation. `autoPlay` décide s'il s'ouvre. */}
       {showReveal && (
         <ChampionReveal
-          autoPlay={shouldAutoPlayReveal(revealSeason, trigger, data.seenRevealTriggers)}
+          autoPlay={shouldAutoPlayReveal(showReveal, trigger, data.seenRevealTriggers)}
           leagueId={leagueId}
           season={latest.season}
           trigger={trigger}
           champions={latest.champions}
           copy={buildRevealCopy(latest, userId, { leagueName: data.leagueName, titles: latestChampionTitles })}
+          returnFocusId={PALMARES_TITLE_ID}
         />
       )}
     </main>

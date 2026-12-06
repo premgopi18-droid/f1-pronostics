@@ -15,12 +15,14 @@ export interface PalmaresData {
 export async function loadPalmaresData(leagueId: string, currentSeason: number): Promise<PalmaresData | null> {
   const supabase = await createClient()
 
-  const [{ data: league }, { data: members }, scores, { data: seasonTotals }, { data: currentGps }] = await Promise.all([
+  const [leagueResult, membersResult, scores, totalsResult, gpsResult] = await Promise.all([
     supabase.from('leagues').select('name').eq('id', leagueId).maybeSingle(),
     supabase
       .from('league_members')
       .select('season, user_id, is_admin, profiles!user_id ( pseudo, avatar_key, avatar_url )')
-      .eq('league_id', leagueId),
+      .eq('league_id', leagueId)
+      // Ordre stable : départage déterministe d'une égalité parfaite au classement.
+      .order('user_id'),
     fetchAllPaged((from, to) =>
       supabase
         .from('scores')
@@ -40,6 +42,15 @@ export async function loadPalmaresData(leagueId: string, currentSeason: number):
       .eq('is_cancelled', false),
   ])
 
+  // Une erreur de lecture ne doit jamais passer pour une absence de données : une
+  // saison terminée s'afficherait « en cours », ou la page en 404.
+  for (const { error } of [leagueResult, membersResult, totalsResult, gpsResult]) {
+    if (error) throw error
+  }
+  const league       = leagueResult.data
+  const members      = membersResult.data
+  const seasonTotals = totalsResult.data
+  const currentGps   = gpsResult.data
   if (!league) return null
 
   return {

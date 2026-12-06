@@ -246,3 +246,25 @@ describe('buildPalmares — records', () => {
     expect(recordOf(view, 'bestGp')).toBeUndefined()
   })
 })
+
+describe('buildPalmares — cas limites relevés en revue', () => {
+  it('saison terminée où personne n’a marqué (ligue dormante) → absente du palmarès, jamais sans champion', () => {
+    const view = buildPalmares(input({
+      currentSeason: 2027,
+      members:      [member('lea', 2026), member('me', 2026)],
+      scores:       [score('lea', gp(2026, 1), 0), score('me', gp(2026, 1), 0)],
+      seasonTotals: [total('lea', 2026, 0), total('me', 2026, 0)],
+    }))
+    expect(view.closedSeasons).toEqual([])
+    expect(view.honours).toEqual([])
+    expect(view.records.find((record) => record.kind === 'biggestTitleMargin')).toBeUndefined()
+  })
+
+  it('égalité sur un même GP : détenteur du record choisi de façon déterministe, quel que soit l’ordre des lignes', () => {
+    const rows = [score('zoe', gp(2026, 1), 50), score('alice', gp(2026, 1), 50)]
+    const forward  = buildPalmares(input({ members: [member('zoe', 2026), member('alice', 2026)], scores: rows }))
+    const backward = buildPalmares(input({ members: [member('zoe', 2026), member('alice', 2026)], scores: [...rows].reverse() }))
+    const holder = (view: ReturnType<typeof buildPalmares>) => view.records.find((record) => record.kind === 'bestGp')?.userId
+    expect(holder(forward)).toBe(holder(backward))
+  })
+})

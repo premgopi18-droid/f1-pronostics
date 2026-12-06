@@ -13,6 +13,8 @@ const HERO_TROPHY_WIDTH = 84
 /** Avatar du champion seul / de chaque co-champion (px). */
 const SOLO_CHAMPION_AVATAR = 56
 const SHARED_CHAMPION_AVATAR = 44
+/** Avatars du top 3 dans le bandeau de la course au titre (px). */
+const RACE_STRIP_AVATAR = 24
 
 /** Champion(s) en titre : dernière saison terminée. */
 export function ChampionHero({
@@ -66,15 +68,25 @@ export function ChampionHero({
         {runnerUp && margin !== null && (
           <HeroStat
             value={`+${margin}`}
-            label={runnerUp.user_id === currentUserId
-              ? t('palmares.statMarginOverYou')
-              : t('palmares.statMarginOver', { pseudo: runnerUp.profile.pseudo })}
+            label={marginLabel(margin, runnerUp.user_id === currentUserId, runnerUp.profile.pseudo)}
           />
         )}
         <HeroStat value={String(leader.exact)} label={t('palmares.statExact')} />
       </dl>
     </div>
   )
+}
+
+/** « d'avance sur X » ; à égalité de points, le titre s'est joué aux positions exactes. */
+function marginLabel(margin: number, isRunnerUpMe: boolean, runnerUpPseudo: string): string {
+  if (margin === 0) {
+    return isRunnerUpMe
+      ? t('palmares.statTieBreakOverYou')
+      : t('palmares.statTieBreakOver', { pseudo: runnerUpPseudo })
+  }
+  return isRunnerUpMe
+    ? t('palmares.statMarginOverYou')
+    : t('palmares.statMarginOver', { pseudo: runnerUpPseudo })
 }
 
 function HeroStat({ value, label }: { value: string; label: string }) {
@@ -126,7 +138,7 @@ export function RaceStrip({ preview }: { preview: CurrentSeasonPreview }) {
       </div>
       <div className="flex shrink-0 -space-x-1.5" aria-hidden>
         {preview.podium.map((standing) => (
-          <MemberAvatar key={standing.user_id} profile={standing.profile} size={24} />
+          <MemberAvatar key={standing.user_id} profile={standing.profile} size={RACE_STRIP_AVATAR} />
         ))}
       </div>
     </div>

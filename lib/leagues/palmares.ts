@@ -47,6 +47,7 @@ export interface PalmaresInput {
 export interface SeasonOutcome {
   season:    number
   standings: Standing[]
+  /** Jamais vide : une saison sans champion n'est pas retenue au palmarès. */
   champions: Standing[]
   /** Premier non-champion du classement final, null si tout le monde est champion. */
   runnerUp:  Standing | null
@@ -114,7 +115,11 @@ export function buildPalmares(input: PalmaresInput): PalmaresView {
     input.seasonTotals.filter((row) => row.season === season),
   )
 
-  const closedSeasons = closedSeasonNumbers.map((season) => toSeasonOutcome(season, standingsFor(season)))
+  // Saison terminée sans champion (ligue où personne n'a marqué) : rien à afficher
+  // au palmarès. Même règle que la clôture, qui n'enregistre alors aucun champion.
+  const closedSeasons = closedSeasonNumbers
+    .map((season) => toSeasonOutcome(season, standingsFor(season)))
+    .filter((outcome) => outcome.champions.length > 0)
 
   const isCurrentClosed = closedSeasonNumbers.includes(input.currentSeason)
   const hasCurrentMembers = input.members.some((member) => member.season === input.currentSeason)
@@ -214,11 +219,16 @@ function finalizedGpTotals(scores: readonly PalmaresScoreRow[]) {
 function bestGp(scores: readonly PalmaresScoreRow[]): Candidate | null {
   let best: Candidate | null = null
   for (const { gp, season, totals } of finalizedGpTotals(scores)) {
-    for (const [userId, value] of totals) {
+    for (const [userId, value] of sortedTotals(totals)) {
       best = keepBest(best, { kind: 'bestGp', value, userId, season, gpName: gp.name })
     }
   }
   return best
+}
+
+/** Totaux d'un GP triés par membre : départage déterministe d'une égalité sur un même GP. */
+function sortedTotals(totals: ReadonlyMap<string, number>): [string, number][] {
+  return [...totals].sort(([a], [b]) => a.localeCompare(b))
 }
 
 function mostExactInSeason(scores: readonly PalmaresScoreRow[]): Candidate | null {
@@ -251,7 +261,7 @@ function longestWinStreak(scores: readonly PalmaresScoreRow[]): Candidate | null
     previousSeason = season
 
     const top = Math.max(0, ...totals.values())
-    const winners = top > 0 ? [...totals].filter(([, value]) => value === top).map(([userId]) => userId) : []
+    const winners = top > 0 ? sortedTotals(totals).filter(([, value]) => value === top).map(([userId]) => userId) : []
     const next = new Map<string, { length: number; startGp: string }>()
     for (const userId of winners) {
       const ongoing = streaks.get(userId)

@@ -20,9 +20,13 @@ export function PalmaresSection({ id, title, children }: { id: string; title: st
 /** Épaisseur de l'anneau doré du champion (px). */
 const CHAMPION_RING_PX = 3
 
+/** Icônes du palmarès (px) : chevrons de navigation et de dépliage, petites coupes. */
+export const PALMARES_ICON_SIZE = { back: 20, chevron: 18, cup: 14 } as const
+
 /**
  * Avatar d'un membre (photo cerclée de la couleur du casque, ou casque), avec un
- * anneau doré optionnel pour le ou les champions.
+ * anneau doré optionnel pour le ou les champions. Décoratif : le pseudo est
+ * toujours écrit à côté, un lecteur d'écran ne doit pas l'annoncer deux fois.
  */
 export function MemberAvatar({
   profile,
@@ -38,9 +42,9 @@ export function MemberAvatar({
   const avatar = (
     <UserAvatar avatarKey={profile.avatarKey} avatarUrl={profile.avatarUrl} size={size} label={profile.pseudo} />
   )
-  if (!champion) return <span className={cn('shrink-0', className)}>{avatar}</span>
+  if (!champion) return <span aria-hidden className={cn('shrink-0', className)}>{avatar}</span>
   return (
-    <span className={cn('shrink-0 rounded-full bg-gold', className)} style={{ padding: CHAMPION_RING_PX }}>
+    <span aria-hidden className={cn('shrink-0 rounded-full bg-gold', className)} style={{ padding: CHAMPION_RING_PX }}>
       {avatar}
     </span>
   )

@@ -2,7 +2,7 @@ import { ChevronDown, Trophy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatNameList, t } from '@/lib/i18n'
 import type { HonourEntry, SeasonOutcome } from '@/lib/leagues/palmares'
-import { MemberAvatar } from './palmares-ui'
+import { MemberAvatar, PALMARES_ICON_SIZE } from './palmares-ui'
 
 /** Avatar des lignes de saison, du classement déplié et du tableau d'honneur (px). */
 const SEASON_ROW_AVATAR = 34
@@ -44,7 +44,7 @@ export function SeasonList({
                 </span>
                 <span className="truncate text-xs text-text-secondary">{detail}</span>
               </span>
-              <ChevronDown size={18} className="shrink-0 text-text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+              <ChevronDown size={PALMARES_ICON_SIZE.chevron} className="shrink-0 text-text-muted transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
             </summary>
 
             <ol className="flex flex-col gap-1 px-3 pb-3" aria-label={t('palmares.seasonStandingsLabel', { season: outcome.season })}>
@@ -61,7 +61,7 @@ export function SeasonList({
                   <span className="min-w-0 flex-1 truncate text-foreground">
                     {standing.user_id === currentUserId ? t('compare.toi') : standing.profile.pseudo}
                   </span>
-                  {championIds.has(standing.user_id) && <Trophy size={14} className="shrink-0 text-gold" aria-hidden />}
+                  {championIds.has(standing.user_id) && <Trophy size={PALMARES_ICON_SIZE.cup} className="shrink-0 text-gold" aria-hidden />}
                   <span className="font-numeric font-bold tabular-nums text-foreground">{standing.total}</span>
                 </li>
               ))}

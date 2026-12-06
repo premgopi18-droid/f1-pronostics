@@ -131,7 +131,9 @@ export async function markSeasonClosed(season: number): Promise<void> {
 
 /**
  * Remplace le ou les champions d'une ligue pour une saison (#269). Un recalcul
- * peut changer le champion : on supprime puis on réinsère, jamais de doublon.
+ * peut changer le champion. On ajoute d'abord les nouveaux (upsert, sans conflit
+ * avec un run concurrent), puis on retire les anciens : jamais de fenêtre où la
+ * ligue n'a aucun champion, jamais de doublon.
  */
 export async function replaceLeagueSeasonChampions(
   leagueId:    string,
@@ -139,17 +141,23 @@ export async function replaceLeagueSeasonChampions(
   championIds: readonly string[],
 ): Promise<void> {
   const supabase = createServiceClient()
-  const { error: deleteError } = await supabase
+  if (championIds.length > 0) {
+    const { error } = await supabase
+      .from('league_season_champions')
+      .upsert(
+        championIds.map((userId) => ({ league_id: leagueId, season, user_id: userId })),
+        { onConflict: 'league_id,season,user_id', ignoreDuplicates: true },
+      )
+    if (error) throw error
+  }
+
+  let stale = supabase
     .from('league_season_champions')
     .delete()
     .eq('league_id', leagueId)
     .eq('season', season)
-  if (deleteError) throw deleteError
-  if (championIds.length === 0) return
-
-  const { error } = await supabase
-    .from('league_season_champions')
-    .insert(championIds.map((userId) => ({ league_id: leagueId, season, user_id: userId })))
+  if (championIds.length > 0) stale = stale.not('user_id', 'in', `(${championIds.join(',')})`)
+  const { error } = await stale
   if (error) throw error
 }
 

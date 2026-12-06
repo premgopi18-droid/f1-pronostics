@@ -11,7 +11,7 @@ import { ChampionHero, RaceStrip, RunningHero } from './champion-hero'
 import { SeasonPodium } from './season-podium'
 import { HonourRoll, SeasonList } from './season-list'
 import { RecordsGrid } from './records-grid'
-import { PalmaresSection } from './palmares-ui'
+import { PALMARES_ICON_SIZE, PalmaresSection } from './palmares-ui'
 
 /** Le tableau d'honneur n'a de sens qu'à partir de deux saisons terminées. */
 const MIN_SEASONS_FOR_HONOURS = 2
@@ -41,7 +41,7 @@ export default async function PalmaresPage({ params }: { params: Promise<{ id: s
     <main className="flex flex-1 flex-col px-page pt-2 pb-6">
       <div className="flex items-center gap-3 py-2">
         <Link href={`/leagues/${leagueId}`} className={iconButtonVariants()} aria-label={t('palmares.back')}>
-          <ChevronLeft size={20} aria-hidden />
+          <ChevronLeft size={PALMARES_ICON_SIZE.back} aria-hidden />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="font-display text-xl font-bold leading-tight text-foreground">{t('palmares.title')}</h1>

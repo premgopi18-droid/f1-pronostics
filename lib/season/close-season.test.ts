@@ -267,3 +267,13 @@ describe('closeSeason — clôture', () => {
     expect(markSeasonClosed).not.toHaveBeenCalled()
   })
 })
+
+describe('closeSeason — mémorisation des champions', () => {
+  it('échec d’écriture des champions → ni claim, ni push, ni marqueur : le run suivant reprend', async () => {
+    vi.mocked(replaceLeagueSeasonChampions).mockRejectedValue(new Error('champions down'))
+    await expect(closeSeason(SEASON, { now: DAYTIME })).rejects.toThrow('champions down')
+    expect(claimChampionNotification).not.toHaveBeenCalled()
+    expect(send).not.toHaveBeenCalled()
+    expect(markSeasonClosed).not.toHaveBeenCalled()
+  })
+})

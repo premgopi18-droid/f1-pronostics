@@ -379,6 +379,8 @@ export const fr = {
     statPoints: "points",
     statMarginOverYou: "d'avance sur toi",
     statMarginOver: "d'avance sur {pseudo}",
+    statTieBreakOverYou: "pts d'avance : départagés aux positions exactes",
+    statTieBreakOver: "pts d'avance sur {pseudo} : départagés aux positions exactes",
     statExact: "positions exactes",
     // Saison en cours
     runningBadge: "Saison {season} en cours",

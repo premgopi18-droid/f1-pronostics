@@ -7,6 +7,8 @@ import type { PalmaresEntrySummary } from '@/lib/leagues/palmares-entry'
 
 /** Taille de l'icône coupe (px). */
 const TROPHY_ICON_SIZE = 20
+/** Taille du chevron (px). */
+const CHEVRON_ICON_SIZE = 18
 
 /**
  * Carte d'accès au palmarès, sous le classement de la page ligue (#269).
@@ -59,7 +61,7 @@ export function PalmaresEntryCard({ leagueId, summary }: { leagueId: string; sum
           <span className="sr-only">{t('palmares.entryNew')}</span>
         </span>
       )}
-      <ChevronRight size={18} className="shrink-0 text-text-muted" aria-hidden />
+      <ChevronRight size={CHEVRON_ICON_SIZE} className="shrink-0 text-text-muted" aria-hidden />
     </Link>
   )
 }

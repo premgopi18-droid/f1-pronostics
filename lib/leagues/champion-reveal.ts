@@ -1,4 +1,5 @@
 import { formatNameList, t } from '@/lib/i18n'
+import { isUuid } from '@/lib/uuid'
 import { FROM_PUSH_VALUE } from './champions'
 import type { SeasonOutcome } from './palmares'
 import { sportingPositions, type Standing } from './standings'
@@ -53,11 +54,9 @@ export function shouldAutoPlayReveal(
   return eligible && !seenTriggers.has(trigger)
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 /** Validation des entrées de la Server Action (endpoint public : rien n'est supposé). */
 export function isValidRevealRequest(leagueId: unknown, season: unknown, trigger: unknown): boolean {
-  return typeof leagueId === 'string' && UUID_PATTERN.test(leagueId)
+  return isUuid(leagueId)
     && Number.isInteger(season)
     && isRevealTrigger(trigger)
 }

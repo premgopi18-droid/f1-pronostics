@@ -7,6 +7,7 @@ import { getCurrentSeason } from '@/lib/api/cron'
 import { t } from '@/lib/i18n'
 import { buildPalmares } from '@/lib/leagues/palmares'
 import { FROM_PUSH_PARAM } from '@/lib/leagues/champions'
+import { buildPersonalStatsPeriods } from '@/lib/leagues/personal-stats-view'
 import {
   buildRevealCopy,
   celebratedSeason,
@@ -15,6 +16,8 @@ import {
   shouldAutoPlayReveal,
 } from '@/lib/leagues/champion-reveal'
 import { loadPalmaresData } from './palmares-data'
+import { loadPersonalStatsData, profileLookup } from './my-stats-data'
+import { PersonalStats } from './personal-stats'
 import { ChampionReveal } from './champion-reveal'
 import { ChampionHero, RaceStrip, RunningHero } from './champion-hero'
 import { SeasonPodium } from './season-podium'
@@ -37,11 +40,18 @@ export default async function PalmaresPage({
   const userId = (await headers()).get('x-user-id')!
   const currentSeason = getCurrentSeason()
 
-  const data = await loadPalmaresData(leagueId, currentSeason, userId)
+  const [data, personalData] = await Promise.all([
+    loadPalmaresData(leagueId, currentSeason, userId),
+    loadPersonalStatsData(leagueId, userId),
+  ])
   // Ligue inconnue, ou dont l'utilisateur n'a jamais été membre (la RLS ne renvoie rien).
   if (!data || !data.input.members.some((member) => member.user_id === userId)) notFound()
 
   const view = buildPalmares(data.input)
+  const personalPeriods = personalData && buildPersonalStatsPeriods(personalData.input, {
+    ...personalData.lookups,
+    profile: profileLookup(data.input.members),
+  })
   const [latest] = view.closedSeasons
   const closedCount = view.closedSeasons.length
 
@@ -112,6 +122,9 @@ export default async function PalmaresPage({
         <PalmaresSection id="records-heading" title={t('palmares.recordsTitle')}>
           <RecordsGrid records={view.records} />
         </PalmaresSection>
+
+        {/* Stats individuelles (#280) : masquées si leur lecture a échoué. */}
+        {personalPeriods && <PersonalStats periods={personalPeriods} />}
       </div>
 
       {/* Rendu dès que la saison est célébrable (même déjà vue) : le composant garde son

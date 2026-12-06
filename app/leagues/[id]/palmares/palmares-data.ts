@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase'
 import { fetchAllPaged } from '@/lib/data/fetch-all-paged'
 import type { PalmaresInput } from '@/lib/leagues/palmares'
+import { isRevealTrigger, type RevealTrigger } from '@/lib/leagues/champion-reveal'
 
 // Lecture du palmarès d'une ligue (#269) avec le client cookie : la RLS limite
 // tout aux membres de la ligue. Une seule vague de requêtes parallèles ; les
@@ -10,12 +11,18 @@ import type { PalmaresInput } from '@/lib/leagues/palmares'
 export interface PalmaresData {
   leagueName: string
   input:      PalmaresInput
+  /** Déclencheurs de l'animation du champion déjà consommés pour la saison courante (#270). */
+  seenRevealTriggers: Set<RevealTrigger>
 }
 
-export async function loadPalmaresData(leagueId: string, currentSeason: number): Promise<PalmaresData | null> {
+export async function loadPalmaresData(
+  leagueId:      string,
+  currentSeason: number,
+  userId:        string,
+): Promise<PalmaresData | null> {
   const supabase = await createClient()
 
-  const [leagueResult, membersResult, scores, totalsResult, gpsResult] = await Promise.all([
+  const [leagueResult, membersResult, scores, totalsResult, gpsResult, revealResult] = await Promise.all([
     supabase.from('leagues').select('name').eq('id', leagueId).maybeSingle(),
     supabase
       .from('league_members')
@@ -40,11 +47,18 @@ export async function loadPalmaresData(leagueId: string, currentSeason: number):
       .select('name, round, scoring_finalized_at')
       .eq('season', currentSeason)
       .eq('is_cancelled', false),
+    // Seule la saison courante peut être célébrée (elle vient de se terminer).
+    supabase
+      .from('champion_reveal_views')
+      .select('trigger')
+      .eq('league_id', leagueId)
+      .eq('user_id', userId)
+      .eq('season', currentSeason),
   ])
 
   // Une erreur de lecture ne doit jamais passer pour une absence de données : une
   // saison terminée s'afficherait « en cours », ou la page en 404.
-  for (const { error } of [leagueResult, membersResult, totalsResult, gpsResult]) {
+  for (const { error } of [leagueResult, membersResult, totalsResult, gpsResult, revealResult]) {
     if (error) throw error
   }
   const league       = leagueResult.data
@@ -55,6 +69,7 @@ export async function loadPalmaresData(leagueId: string, currentSeason: number):
 
   return {
     leagueName: league.name,
+    seenRevealTriggers: new Set((revealResult.data ?? []).map((row) => row.trigger).filter(isRevealTrigger)),
     input: {
       currentSeason,
       members: (members ?? []).map((member) => ({

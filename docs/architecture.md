@@ -43,7 +43,7 @@
     /[id]/page.tsx
     /[id]/gp/[gpId]/page.tsx
     /[id]/gp/[gpId]/items/page.tsx
-    /[id]/palmares/page.tsx         ← palmarès de la ligue (#269) : champion en titre, podium, tableau d'honneur, saisons, records
+    /[id]/palmares/page.tsx         ← palmarès de la ligue (#269) : champion en titre, podium, tableau d'honneur, saisons, records ; animation plein écran champion-reveal.tsx (#270)
 
   (chaque route dynamique porte son `loading.tsx` — skeleton à la silhouette de la page, cf. specs §7)
 
@@ -61,6 +61,7 @@
     items.ts                        → playItemAction
     items-payload.ts                → helpers de construction payload (+ items-payload.test.ts)
     push.ts                         → subscribeAction, unsubscribeAction
+    champion-reveal.ts              → markChampionRevealSeen (#270)
     profile.ts                      → updatePseudo, updateAvatar, deleteAccount
 
   /api/                             ← Route handlers — crons + callbacks uniquement
@@ -101,7 +102,8 @@
     standings.ts               → buildStandings, compareStandings — agrégation classement (lecture UI, pas /lib/data/)
     champions.ts               → selectChampions (co-champions), buildChampionPush — push identique pour tous, sans nommer le champion (#268), palmaresPath
     palmares.ts                → buildPalmares — saisons terminées, champions, tableau d'honneur, records (#269, + palmares.test.ts)
-    palmares-entry.ts          → summarizePalmaresEntry — état de la carte « Palmarès » de la page ligue, depuis league_season_champions (#269)
+    palmares-entry.ts          → summarizePalmaresEntry — état de la carte « Palmarès » de la page ligue, depuis league_season_champions (#269) + « Nouveau » éteint une fois l'animation vue (#270)
+    champion-reveal.ts         → animation du champion (#270) : déclencheurs push/palmares, saison célébrée, minutage, textes selon le spectateur (+ test)
 
   /season/
     close-season.ts            → closeSeason — orchestration de la clôture (data + scoring + push), appelée par les routes trigger et season

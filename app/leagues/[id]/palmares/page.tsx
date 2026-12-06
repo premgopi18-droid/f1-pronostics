@@ -6,7 +6,15 @@ import { iconButtonVariants } from '@/app/ui/icon-button'
 import { getCurrentSeason } from '@/lib/api/cron'
 import { t } from '@/lib/i18n'
 import { buildPalmares } from '@/lib/leagues/palmares'
+import { FROM_PUSH_PARAM } from '@/lib/leagues/champions'
+import {
+  buildRevealCopy,
+  celebratedSeason,
+  revealTriggerFromParam,
+  shouldAutoPlayReveal,
+} from '@/lib/leagues/champion-reveal'
 import { loadPalmaresData } from './palmares-data'
+import { ChampionReveal } from './champion-reveal'
 import { ChampionHero, RaceStrip, RunningHero } from './champion-hero'
 import { SeasonPodium } from './season-podium'
 import { HonourRoll, SeasonList } from './season-list'
@@ -16,12 +24,19 @@ import { PALMARES_ICON_SIZE, PalmaresSection } from './palmares-ui'
 /** Le tableau d'honneur n'a de sens qu'à partir de deux saisons terminées. */
 const MIN_SEASONS_FOR_HONOURS = 2
 
-export default async function PalmaresPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PalmaresPage({
+  params,
+  searchParams,
+}: {
+  params:       Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { id: leagueId } = await params
+  const trigger = revealTriggerFromParam((await searchParams)[FROM_PUSH_PARAM])
   const userId = (await headers()).get('x-user-id')!
   const currentSeason = getCurrentSeason()
 
-  const data = await loadPalmaresData(leagueId, currentSeason)
+  const data = await loadPalmaresData(leagueId, currentSeason, userId)
   // Ligue inconnue, ou dont l'utilisateur n'a jamais été membre (la RLS ne renvoie rien).
   if (!data || !data.input.members.some((member) => member.user_id === userId)) notFound()
 
@@ -36,6 +51,14 @@ export default async function PalmaresPage({ params }: { params: Promise<{ id: s
   const latestChampionTitles = latest?.champions.length === 1
     ? view.honours.find((entry) => entry.userId === latest.champions[0].user_id)?.titles ?? null
     : null
+
+  // Animation du champion (#270) : seulement pour une saison qui vient de se terminer,
+  // et pour un membre qui l'a jouée (un nouveau venu n'a rien à découvrir).
+  const revealSeason = celebratedSeason(latest?.season ?? null, currentSeason)
+  const viewerPlayedRevealSeason = data.input.members.some(
+    (member) => member.user_id === userId && member.season === revealSeason,
+  )
+  const showReveal = latest !== undefined && revealSeason !== null && viewerPlayedRevealSeason
 
   return (
     <main className="flex flex-1 flex-col px-page pt-2 pb-6">
@@ -87,6 +110,19 @@ export default async function PalmaresPage({ params }: { params: Promise<{ id: s
           <RecordsGrid records={view.records} />
         </PalmaresSection>
       </div>
+
+      {/* Rendu dès que la saison est célébrable (même déjà vue) : le composant garde son
+          état si la page est rafraîchie pendant l'animation. `autoPlay` décide s'il s'ouvre. */}
+      {showReveal && (
+        <ChampionReveal
+          autoPlay={shouldAutoPlayReveal(revealSeason, trigger, data.seenRevealTriggers)}
+          leagueId={leagueId}
+          season={latest.season}
+          trigger={trigger}
+          champions={latest.champions}
+          copy={buildRevealCopy(latest, userId, { leagueName: data.leagueName, titles: latestChampionTitles })}
+        />
+      )}
     </main>
   )
 }

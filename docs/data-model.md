@@ -592,6 +592,24 @@ Champion(s) de chaque ligue pour chaque saison terminée (#269). Écrit par la c
 
 ---
 
+### `champion_reveal_views`
+
+Mémoire « animation du champion déjà vue » (#270). L'animation ne se joue qu'après la fin d'une saison, à deux moments indépendants, chacun au plus une fois par membre et par saison : `push` (clic sur le push champion, `?from=push`) et `palmares` (entrée sur le palmarès par l'app ; éteint aussi la pastille « Nouveau » de la carte). Écrite par la Server Action `markChampionRevealSeen` (contrôles : session, membre de la ligue pour la saison, saison terminée avec un champion).
+
+| Colonne | Type | Notes |
+|---|---|---|
+| user_id | UUID FK → profiles | `ON DELETE CASCADE` |
+| league_id | UUID FK → leagues | `ON DELETE CASCADE` |
+| season | INTEGER | |
+| trigger | TEXT | `CHECK (trigger IN ('push', 'palmares'))` |
+| seen_at | TIMESTAMPTZ | |
+
+**Contrainte :** PRIMARY KEY (user_id, league_id, season, trigger)
+
+**RLS :** chacun lit ses propres lignes (`auth.uid() = user_id`). Écriture réservée à `service_role` (grants retirés à `anon` / `authenticated`).
+
+---
+
 ## Leaderboard (requête, pas de table)
 
 Le classement est calculé à la volée. `exact_positions` est lu depuis la colonne dédiée sur `scores` — pas de recalcul depuis le breakdown JSONB.
@@ -707,7 +725,7 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 
 ---
 
-## Récapitulatif des 24 tables
+## Récapitulatif des 25 tables
 
 | # | Table | Domaine |
 |---|---|---|
@@ -735,3 +753,4 @@ Contrairement aux autres RPC, **`SECURITY INVOKER`** (défaut) : l'écriture est
 | 22 | `season_closures` | Scores |
 | 23 | `league_champion_notifications` | Scores |
 | 24 | `league_season_champions` | Scores |
+| 25 | `champion_reveal_views` | Scores |

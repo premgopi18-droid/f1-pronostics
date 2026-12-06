@@ -20,7 +20,7 @@ import {
 } from '@/lib/scoring/season-closure'
 import { isQuietHour } from '@/lib/scoring/finalization'
 import { buildStandings } from '@/lib/leagues/standings'
-import { planChampionPushes } from '@/lib/leagues/champions'
+import { buildChampionPush, selectChampions } from '@/lib/leagues/champions'
 import { isPushConfigured, sendPushToUsers } from '@/lib/push/send'
 
 // Clôture de saison (#268) : points WDC/WCC de tous les membres, push « champion »
@@ -140,16 +140,15 @@ async function announceChampions(
 
   let announced = 0
   for (const [leagueId, roster] of rosters) {
-    const pushes = planChampionPushes({
-      leagueId,
-      leagueName: roster.name,
-      season,
-      standings:  buildStandings(roster.members, scoreRows.get(leagueId) ?? [], totals.get(leagueId) ?? []),
-    })
-    if (pushes.size === 0) continue
+    // Ligue où personne n'a marqué : pas de champion, rien à annoncer.
+    const standings = buildStandings(roster.members, scoreRows.get(leagueId) ?? [], totals.get(leagueId) ?? [])
+    if (selectChampions(standings).length === 0) continue
     // Claim avant envoi : jamais deux annonces, quitte à en perdre une si l'envoi échoue.
     if (!(await claimChampionNotification(leagueId, season))) continue
-    await sendPushToUsers(pushes)
+    await sendPushToUsers(
+      roster.members.map((member) => member.user_id),
+      buildChampionPush({ id: leagueId, name: roster.name }, season),
+    )
     announced++
   }
   return announced

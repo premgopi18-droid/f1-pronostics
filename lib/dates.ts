@@ -8,7 +8,7 @@
  */
 
 export const PARIS_TIME_ZONE = 'Europe/Paris'
-export const DISPLAY_LOCALE = 'fr-FR'
+const DISPLAY_LOCALE = 'fr-FR'
 
 /** Formatage générique épinglé fr-FR + Europe/Paris. */
 export function formatParis(

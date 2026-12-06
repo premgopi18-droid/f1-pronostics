@@ -1,5 +1,4 @@
 import { t } from '@/lib/i18n'
-import { DISPLAY_LOCALE } from '@/lib/dates'
 import { compareStandings, type Standing } from './standings'
 
 // Champion(s) de ligue en fin de saison et push d'annonce (#268) — logique pure.
@@ -10,14 +9,6 @@ export interface ChampionPush {
   title: string
   body:  string
   url:   string
-}
-
-export interface LeagueSeasonOutcome {
-  leagueId:   string
-  leagueName: string
-  season:     number
-  /** Classement final de la ligue (`buildStandings`), points WDC/WCC compris. */
-  standings:  readonly Standing[]
 }
 
 /**
@@ -34,52 +25,14 @@ export function selectChampions<Member extends RankedMember>(standings: readonly
   return standings.filter((member) => compareStandings(member, leader) === 0)
 }
 
-const nameList = new Intl.ListFormat(DISPLAY_LOCALE, { style: 'long', type: 'conjunction' })
-
 /**
- * Push personnalisé pour chaque membre de la ligue : le ou les champions reçoivent
- * leurs félicitations, les autres apprennent qui a gagné et de combien. Map vide
- * s'il n'y a pas de champion.
+ * Push d'annonce de fin de saison : le même pour tous les membres, sans nommer
+ * le champion. Le suspense se lève à l'ouverture de l'app (décision 06/12/2026).
  */
-export function planChampionPushes(outcome: LeagueSeasonOutcome): Map<string, ChampionPush> {
-  const champions = selectChampions(outcome.standings)
-  if (champions.length === 0) return new Map()
-
-  const { leagueId, leagueName: league, season, standings } = outcome
-  const url        = `/leagues/${leagueId}`
-  const points     = champions[0].total
-  const isShared   = champions.length > 1
-  const championIds = new Set(champions.map((champion) => champion.user_id))
-  const pseudosExcept = (userId: string | null) =>
-    nameList.format(champions.filter((c) => c.user_id !== userId).map((c) => c.profile.pseudo))
-
-  const pushes = new Map<string, ChampionPush>()
-  for (const member of standings) {
-    if (championIds.has(member.user_id)) {
-      pushes.set(member.user_id, isShared
-        ? {
-            url,
-            title: t('championPush.sharedWinnerTitle', { league }),
-            body:  t('championPush.sharedWinnerBody', { others: pseudosExcept(member.user_id), points }),
-          }
-        : {
-            url,
-            title: t('championPush.soloWinnerTitle', { league }),
-            body:  t('championPush.soloWinnerBody', { season, points }),
-          })
-      continue
-    }
-
-    const gap = points - member.total
-    pushes.set(member.user_id, {
-      url,
-      title: isShared
-        ? t('championPush.sharedOtherTitle', { champions: pseudosExcept(null), league })
-        : t('championPush.soloOtherTitle', { champion: champions[0].profile.pseudo, league }),
-      body: gap === 0
-        ? t('championPush.otherBodyTieBreak', { season, points })
-        : t('championPush.otherBody', { season, points, gap }),
-    })
+export function buildChampionPush(league: { id: string; name: string }, season: number): ChampionPush {
+  return {
+    title: t('championPush.title', { league: league.name, season }),
+    body:  t('championPush.body'),
+    url:   `/leagues/${league.id}`,
   }
-  return pushes
 }

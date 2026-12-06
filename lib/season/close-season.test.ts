@@ -170,10 +170,13 @@ describe('closeSeason — clôture', () => {
     expect(claimChampionNotification).toHaveBeenCalledTimes(1)
     expect(claimChampionNotification).toHaveBeenCalledWith('league-a', SEASON)
 
-    // Les points WDC/WCC font basculer le titre : 570 pour lea contre 520 pour me.
-    const pushes = vi.mocked(sendPushToUsers).mock.calls[0][0]
-    expect(pushes.get('lea')?.title).toBe('🏆 Tu remportes Les Pole Sitters !')
-    expect(pushes.get('me')?.body).toContain('50 pts devant toi')
+    // Le même push, sans nom, à tous les membres de la ligue (suspense).
+    expect(sendPushToUsers).toHaveBeenCalledTimes(1)
+    expect(sendPushToUsers).toHaveBeenCalledWith(['lea', 'me'], {
+      title: '🏁 Les Pole Sitters : la saison 2026 est bouclée !',
+      body:  expect.any(String),
+      url:   '/leagues/league-a',
+    })
 
     // Ordre : claim → envoi → marqueur.
     const order = (mock: unknown) => vi.mocked(mock as () => void).mock.invocationCallOrder[0]

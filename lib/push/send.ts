@@ -84,14 +84,14 @@ async function fetchSubscriptionsForUsers(userIds: string[]) {
     const batchRows = await fetchAllPaged<RawRow>((from, to) =>
       supabase
         .from('push_subscriptions')
-        .select('user_id, endpoint, p256dh, auth_key')
+        .select('endpoint, p256dh, auth_key')
         .in('user_id', batch)
         .order('endpoint')
         .range(from, to),
     )
     rows.push(...batchRows)
   }
-  return toSubscriptionRows(rows).map((sub, index) => ({ ...sub, userId: rows[index].user_id as string }))
+  return toSubscriptionRows(rows)
 }
 
 export async function sendPushToAll(payload: PushPayload): Promise<void> {
@@ -153,16 +153,10 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
   await deliverToSubs(await fetchSubscriptionsForUsers([userId]), payload)
 }
 
-// Push PERSONNALISÉ : chaque utilisateur reçoit son propre payload (ex. annonce du
-// champion de ligue, #268). Une seule lecture des abonnements pour tout le lot, au
-// lieu d'une requête par utilisateur avec des `sendPushToUser` successifs.
-export async function sendPushToUsers(payloadByUser: ReadonlyMap<string, PushPayload>): Promise<void> {
+// Même push pour un groupe d'utilisateurs (ex. les membres d'une ligue, #268) : une
+// seule lecture des abonnements pour tout le lot, au lieu d'une requête par
+// utilisateur avec des `sendPushToUser` successifs.
+export async function sendPushToUsers(userIds: readonly string[], payload: PushPayload): Promise<void> {
   if (!configureVapid()) return
-  const subsByUser = new Map<string, Awaited<ReturnType<typeof fetchSubscriptionsForUsers>>>()
-  for (const sub of await fetchSubscriptionsForUsers([...payloadByUser.keys()])) {
-    subsByUser.set(sub.userId, [...(subsByUser.get(sub.userId) ?? []), sub])
-  }
-  await Promise.all(
-    [...payloadByUser].map(([userId, payload]) => deliverToSubs(subsByUser.get(userId) ?? [], payload)),
-  )
+  await deliverToSubs(await fetchSubscriptionsForUsers([...userIds]), payload)
 }

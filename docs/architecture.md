@@ -98,7 +98,7 @@
 
   /leagues/
     standings.ts               → buildStandings, compareStandings — agrégation classement (lecture UI, pas /lib/data/)
-    champions.ts               → selectChampions (co-champions), planChampionPushes — push personnalisé par membre (#268)
+    champions.ts               → selectChampions (co-champions), buildChampionPush — push identique pour tous, sans nommer le champion (#268)
 
   /season/
     close-season.ts            → closeSeason — orchestration de la clôture (data + scoring + push), appelée par les routes trigger et season
@@ -109,7 +109,7 @@
   nav.ts                       → DOMAINE PUR — isActiveRoute, isHiddenRoute, isHighlightedTab (logique BottomNav, + nav.test.ts)
 
   /push/
-    send.ts                    → sendPushToAll, sendPushToUser, sendPushToUsers (payload par utilisateur, 1 lecture des abonnements) (Web Push API)
+    send.ts                    → sendPushToAll, sendPushToUser, sendPushToUsers (même push pour un groupe, 1 lecture des abonnements) (Web Push API)
 
   /api/
     cron.ts                    → getCurrentSeason(), isCronAuthorized()

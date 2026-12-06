@@ -24,3 +24,13 @@ describe('sportingPositions', () => {
     expect(sportingPositions([])).toEqual([])
   })
 })
+
+describe('sportingPositions — classements sans points (#275)', () => {
+  it('ligue neuve, tout le monde à 0 : ordre du classement, pas trois « 1er »', () => {
+    expect(sportingPositions([row(0, 0), row(0, 0), row(0, 0)])).toEqual([1, 2, 3])
+  })
+
+  it('un seul joueur a marqué : les autres suivent dans l’ordre', () => {
+    expect(sportingPositions([row(50, 3), row(0, 0), row(0, 0)])).toEqual([1, 2, 3])
+  })
+})

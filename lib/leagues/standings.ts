@@ -67,6 +67,9 @@ export function compareStandings(
  */
 export function sportingPositions(standings: readonly Pick<Standing, 'total' | 'exact'>[]): number[] {
   return standings.map((standing, index) => {
+    // Sans aucun point (ligue neuve, membre inactif), il n'y a pas d'égalité à
+    // partager : l'ordre du classement s'applique (sinon tout le monde serait 1er).
+    if (standing.total <= 0) return index + 1
     let firstTied = index
     while (firstTied > 0 && compareStandings(standings[firstTied - 1], standing) === 0) firstTied--
     return firstTied + 1

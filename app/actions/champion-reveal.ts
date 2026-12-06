@@ -3,7 +3,7 @@
 import { createClient } from '@/lib/supabase'
 import { recordChampionRevealView } from '@/lib/data/champion-reveal'
 import { isRevealEligible, isValidRevealRequest, type RevealTrigger } from '@/lib/leagues/champion-reveal'
-import { revalidatePath } from 'next/cache'
+import { revalidateAfterMutation } from '@/lib/actions/revalidate'
 import type { ActionErrorCode } from '@/lib/actions/errors'
 
 /**
@@ -57,10 +57,12 @@ export async function markChampionRevealSeen(
     return { error: 'serverError' }
   }
 
-  // Revalidation CIBLÉE de la page ligue (pastille « Nouveau » de la carte Palmarès),
-  // et non `revalidateAfterMutation()` : celle-ci rechargerait aussitôt le palmarès
-  // affiché (scores paginés de toutes les saisons) pour rien (#275). Seule la page
-  // ligue dépend du « déjà vu ».
-  revalidatePath(`/leagues/${leagueId}`)
+  // Le « déjà vu » change la carte Palmarès de la page ligue ET l'ouverture automatique
+  // de l'animation sur le palmarès : tout le cache client est purgé (convention, cf.
+  // docs/architecture.md). Next 16.2.9 re-rend de toute façon la page affichée après
+  // n'importe quel revalidatePath dans une Server Action (TODO dans revalidate.js), une
+  // revalidation ciblée n'éviterait donc pas le rechargement du palmarès (#275).
+  // L'animation survit à ce rechargement (état initialisé une seule fois).
+  revalidateAfterMutation()
   return {}
 }

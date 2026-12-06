@@ -161,7 +161,8 @@ function buildHonours(closedSeasons: readonly SeasonOutcome[]): HonourEntry[] {
     const positions = sportingPositions(outcome.standings)
     outcome.standings.forEach((standing, index) => {
       const isChampion = championIds.has(standing.user_id)
-      if (!isChampion && positions[index] > PODIUM_SIZE) return
+      // Un podium se gagne : un membre à 0 point n'en compte jamais.
+      if (!isChampion && (positions[index] > PODIUM_SIZE || standing.total <= 0)) return
       const entry = byUser.get(standing.user_id)
         ?? { userId: standing.user_id, profile: standing.profile, titles: 0, podiums: 0 }
       entry.titles  += isChampion ? 1 : 0

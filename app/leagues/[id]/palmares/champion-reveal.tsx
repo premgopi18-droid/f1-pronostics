@@ -7,7 +7,7 @@ import { TrophyCup } from '@/app/ui/trophy-cup'
 import { iconButtonVariants } from '@/app/ui/icon-button'
 import { cn } from '@/lib/utils'
 import { t } from '@/lib/i18n'
-import { resolveReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
+import { resolveReducedMotion, subscribeReducedMotion } from '@/lib/hooks/use-prefers-reduced-motion'
 import { useSplashFinished } from '@/lib/hooks/use-splash-finished'
 import { DEFAULT_HELMET, getHelmet } from '@/lib/profile/avatars'
 import {
@@ -78,17 +78,6 @@ function buildConfetti(): ConfettiPiece[] {
 }
 
 const CONFETTI = buildConfetti()
-
-/** Suit la préférence de mouvement réduit (système, et mode accessibilité d'un autre onglet). */
-const subscribeReducedMotion = (onChange: () => void) => {
-  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
-  query.addEventListener('change', onChange)
-  window.addEventListener('storage', onChange)
-  return () => {
-    query.removeEventListener('change', onChange)
-    window.removeEventListener('storage', onChange)
-  }
-}
 
 export interface ChampionRevealProps {
   autoPlay:  boolean

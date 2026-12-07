@@ -250,7 +250,8 @@ export async function upsertSeasonScores(
         wdc_bonus:   r.wdcBonus,
         wcc_score:   r.wccScore,
         wcc_bonus:   r.wccBonus,
-        total:       r.wdcScore + r.wdcBonus + r.wccScore + r.wccBonus,
+        // Pas de `total` : colonne GENERATED ALWAYS (somme des quatre ci-dessus) —
+        // Postgres refuse toute valeur explicite (#282), même si les types l'autorisent.
         computed_at: now,
       })),
       { onConflict: 'user_id,league_id,season' },

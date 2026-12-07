@@ -6,6 +6,7 @@ import {
   buildPersonalStats,
   statsPeriods,
   type Contribution,
+  type ExactPositions,
   type PersonalStats,
   type PersonalStatsInput,
   type Rival,
@@ -39,8 +40,14 @@ export interface RivalView {
   detail:  string
 }
 
+export interface ExactPositionsView {
+  count:  string
+  detail: string
+}
+
 export interface PersonalStatsView {
-  bestGp:      { title: string; points: string; detail: string } | null
+  exactPositions: ExactPositionsView | null
+  bestGp:     { title: string; points: string; detail: string } | null
   bestDriver:  StatCardView | null
   bestTeam:    StatCardView | null
   worstDriver: StatCardView | null
@@ -65,7 +72,21 @@ const RIVAL_ITEM_KEYS = {
 
 const integerFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { maximumFractionDigits: 0 })
 const ratioFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const percentFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { style: 'percent', maximumFractionDigits: 0 })
 const signedFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { maximumFractionDigits: 0, signDisplay: 'exceptZero' })
+
+/** Taux affiché à l'entier : on ne descend pas sous 1 % s'il y a au moins une exacte… */
+const MIN_NONZERO_RATE = 0.01
+/** … ni ne monte à 100 % tant que tout n'est pas exact. */
+const MAX_INCOMPLETE_RATE = 0.99
+
+/** Taux de positions exactes, borné pour que l'arrondi ne contredise jamais le nombre. */
+function displayedRate({ count, predicted }: ExactPositions): number {
+  const rate = count / predicted
+  if (count > 0 && rate < MIN_NONZERO_RATE) return MIN_NONZERO_RATE
+  if (count < predicted && rate > MAX_INCOMPLETE_RATE) return MAX_INCOMPLETE_RATE
+  return rate
+}
 
 /** Une vue par période : toutes saisons d'abord, puis chaque saison jouée. */
 export function buildPersonalStatsPeriods(
@@ -88,6 +109,13 @@ export function formatPersonalStats(
   const season = period === 'all' ? null : period
   const driverColor = (code: string) => lookups.driverColor(code, season)
   return {
+    exactPositions: stats.exactPositions && {
+      count:  integerFormat.format(stats.exactPositions.count),
+      detail: t('palmares.myStats.exactRate', {
+        rate:      percentFormat.format(displayedRate(stats.exactPositions)),
+        predicted: integerFormat.format(stats.exactPositions.predicted),
+      }),
+    },
     bestGp: stats.bestGp && {
       title:  t('palmares.myStats.bestGpTitle', { gp: stats.bestGp.gpName, season: stats.bestGp.season }),
       points: integerFormat.format(stats.bestGp.points),

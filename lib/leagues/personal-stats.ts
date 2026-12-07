@@ -27,6 +27,8 @@ export interface PersonalSessionRow {
   sessionType: SessionType
   finalScore:  number
   baseScore:   number
+  /** Positions exactes enregistrées (même source que le départage du classement). */
+  exactPositions: number
   breakdown:   readonly { code: string; pts: number }[]
   /** Pilote choisi pour le meilleur tour de cette séance (course), s'il y en a un. */
   fastestLapDriver: string | null
@@ -88,7 +90,14 @@ export interface Rival {
   byItem:  { itemType: string; count: number }[]
 }
 
+/** Positions exactes de la période, et positions pronostiquées (base du taux). */
+export interface ExactPositions {
+  count:     number
+  predicted: number
+}
+
 export interface PersonalStats {
+  exactPositions: ExactPositions | null
   bestGp:      BestGp | null
   bestDriver:  Contribution | null
   bestTeam:    Contribution | null
@@ -160,6 +169,7 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
   }
 
   return {
+    exactPositions: exactPositions(sessions),
     bestGp:      bestGp(sessions),
     bestDriver:  mostPoints(drivers),
     bestTeam:    mostPoints(teams),
@@ -168,6 +178,13 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
     enemy:       topRival(items.filter((item) => item.targetId === input.viewerId && item.actorId !== input.viewerId), (item) => item.actorId),
     adversary:   topRival(items.filter((item) => item.actorId === input.viewerId && item.targetId !== null), (item) => item.targetId!),
   }
+}
+
+/** Positions exactes de la période ; `null` sans aucune position pronostiquée. */
+function exactPositions(sessions: readonly PersonalSessionRow[]): ExactPositions | null {
+  const predicted = sessions.reduce((sum, session) => sum + session.breakdown.length, 0)
+  if (predicted === 0) return null
+  return { count: sessions.reduce((sum, session) => sum + session.exactPositions, 0), predicted }
 }
 
 /** Meilleur GP : GP finalisés uniquement (scores définitifs, items compris). */

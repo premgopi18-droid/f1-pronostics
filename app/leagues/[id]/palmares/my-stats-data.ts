@@ -43,7 +43,7 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
     fetchAllPaged((from, to) =>
       supabase
         .from('scores')
-        .select('id, season, base_score, final_score, breakdown, sessions!session_id ( id, type, grands_prix!gp_id ( id, name, round, scoring_finalized_at ) )')
+        .select('id, season, base_score, final_score, exact_positions, breakdown, sessions!session_id ( id, type, grands_prix!gp_id ( id, name, round, scoring_finalized_at ) )')
         .eq('league_id', leagueId)
         .eq('user_id', userId)
         .order('id')
@@ -124,6 +124,7 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
       sessionType:      session.type,
       finalScore:       score.final_score,
       baseScore:        score.base_score,
+      exactPositions:   score.exact_positions,
       breakdown,
       fastestLapDriver: session.type === 'race' ? fastestLapBySession.get(session.id) ?? null : null,
     }]

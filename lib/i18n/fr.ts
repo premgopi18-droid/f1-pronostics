@@ -440,6 +440,8 @@ export const fr = {
       title: "Mes stats",
       periodsLabel: "Période des stats",
       periodAll: "Toutes",
+      exactPositions: "Positions exactes",
+      exactRate: "{rate} de tes {predicted} positions pronostiquées",
       bestGp: "Ton meilleur GP",
       bestGpTitle: "{gp} {season}",
       bestDriver: "Pilote qui t'a rapporté le plus",

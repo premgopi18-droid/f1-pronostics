@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildPersonalStatsPeriods, formatPersonalStats, type PersonalStatsLookups } from './personal-stats-view'
+import { buildPersonalStatsPeriods, formatPersonalStats, hasPersonalStats, type PersonalStatsLookups } from './personal-stats-view'
 import type { PersonalStats, PersonalStatsInput } from './personal-stats'
 
 const lookups: PersonalStatsLookups = {
@@ -12,7 +12,7 @@ const lookups: PersonalStatsLookups = {
 
 const EMPTY: PersonalStats = {
   exactPositions: null, bestGp: null, bestDriver: null, bestTeam: null, worstDriver: null, worstTeam: null,
-  enemy: null, adversary: null, traitor: null, prey: null,
+  enemy: null, adversary: null, traitor: null, prey: null, attackedBy: false, attackedOthers: false,
 }
 
 /** Espaces insécables d'Intl (milliers, signes) ramenés à des espaces simples. */
@@ -110,7 +110,7 @@ describe('rivalités et boucliers (#287)', () => {
     const view = formatPersonalStats({ ...EMPTY, enemy: rival(18, 25, 4) }, lookups, 'all')
     expect(view.enemy).toMatchObject({
       caption: 't\'a coûté', points: '18', unit: 'pts',
-      attempt: { label: 'a tenté de te prendre', points: '43 pts' },
+      attempt: { label: 'a tenté de te prendre', points: '43 pts', srPoints: '43 points' },
       shield:  '25 évités grâce à ton bouclier',
     })
   })
@@ -151,6 +151,25 @@ describe('rivalités et boucliers (#287)', () => {
   it('un seul point annulé : singulier', () => {
     const view = formatPersonalStats({ ...EMPTY, enemy: rival(5, 1) }, lookups, 'all')
     expect(view.enemy?.shield).toBe('1 évité grâce à ton bouclier')
+  })
+
+  it('attaques sans coût : transmises à la vue pour le message des cartes vides', () => {
+    const view = formatPersonalStats({ ...EMPTY, attackedBy: true }, lookups, 'all')
+    expect(view).toMatchObject({ enemy: null, attackedBy: true, attackedOthers: false })
+  })
+})
+
+describe('hasPersonalStats', () => {
+  it('aucune carte remplie → vide, même si des attaques sans coût ont eu lieu', () => {
+    expect(hasPersonalStats(formatPersonalStats({ ...EMPTY, attackedBy: true, attackedOthers: true }, lookups, 'all'))).toBe(false)
+  })
+
+  it('une seule carte remplie (ex. un traître) → des stats à montrer', () => {
+    const view = formatPersonalStats({
+      ...EMPTY,
+      traitor: { userId: 'lea', cost: 0, cancelled: 20, attempted: 20, attacks: 1, byItem: [{ itemType: 'wild_card', count: 1 }] },
+    }, lookups, 'all')
+    expect(hasPersonalStats(view)).toBe(true)
   })
 })
 

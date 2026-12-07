@@ -210,13 +210,18 @@ async function readShieldedTargetScores(
   userId:   string,
   items:    readonly { user_id: string; gp_id: string | null; payload: unknown; was_shielded: boolean | null }[],
 ): Promise<RivalScoreRow[]> {
+  const targetedKey = (target: string, gpId: string, sessionType: string) => `${target}:${gpId}:${sessionType}`
   const shielded = items.flatMap((item) => {
-    const target = (item.payload as Record<string, unknown> | null)?.target_user_id
-    return item.user_id === userId && item.was_shielded && item.gp_id && typeof target === 'string' && isUuid(target)
-      ? [{ target, gpId: item.gp_id }]
+    const payload = item.payload as Record<string, unknown> | null
+    const target = payload?.target_user_id
+    const sessionType = payload?.session_type
+    return item.user_id === userId && item.was_shielded && item.gp_id
+      && typeof target === 'string' && isUuid(target) && typeof sessionType === 'string'
+      ? [{ target, gpId: item.gp_id, key: targetedKey(target, item.gp_id, sessionType) }]
       : []
   })
   if (shielded.length === 0) return []
+  const targeted = new Set(shielded.map((attack) => attack.key))
   const rows = await fetchAllPaged((from, to) =>
     supabase
       .from('scores')
@@ -227,14 +232,17 @@ async function readShieldedTargetScores(
       .order('id')
       .range(from, to),
   )
-  return rows.map((row) => ({
-    userId:      row.user_id,
-    gpId:        row.sessions.gp_id,
-    sessionType: row.sessions.type,
-    baseScore:   row.base_score,
-    // Frontière JSONB : `breakdown` est écrit par upsertBaseScores (BreakdownEntry[]).
-    breakdown:   ((row.breakdown ?? []) as unknown as BreakdownEntry[]).map((entry) => ({ code: entry.code, pts: entry.pts })),
-  }))
+  // La requête croise cibles et GP : on ne garde que les séances vraiment visées.
+  return rows
+    .filter((row) => targeted.has(targetedKey(row.user_id, row.sessions.gp_id, row.sessions.type)))
+    .map((row) => ({
+      userId:      row.user_id,
+      gpId:        row.sessions.gp_id,
+      sessionType: row.sessions.type,
+      baseScore:   row.base_score,
+      // Frontière JSONB : `breakdown` est écrit par upsertBaseScores (BreakdownEntry[]).
+      breakdown:   ((row.breakdown ?? []) as unknown as BreakdownEntry[]).map((entry) => ({ code: entry.code, pts: entry.pts })),
+    }))
 }
 
 /** Profil d'un rival, depuis les membres de la ligue (toutes saisons). */

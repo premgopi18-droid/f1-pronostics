@@ -213,6 +213,18 @@ describe('rivalités', () => {
     const stats = buildPersonalStats(input([]), 'all')
     expect(stats.enemy).toBeNull()
     expect(stats.traitor).toBeNull()
+    expect(stats.attackedBy).toBe(false)
+    expect(stats.attackedOthers).toBe(false)
+  })
+
+  it('attaque sans effet (pilote bloqué à 0 pt) : pas d’ennemi, mais l’attaque est signalée', () => {
+    const stats = buildPersonalStats(input([], [
+      item({ actorId: 'lea', targetId: ME, itemType: 'block_driver', driverCode: 'STR', deltaTarget: 0 }),
+    ]), 'all')
+    expect(stats.enemy).toBeNull()
+    expect(stats.traitor).toBeNull()
+    expect(stats.attackedBy).toBe(true)
+    expect(stats.attackedOthers).toBe(false)
   })
 })
 

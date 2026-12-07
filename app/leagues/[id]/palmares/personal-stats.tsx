@@ -5,7 +5,7 @@ import { Eye, Shield, Target, type LucideIcon } from 'lucide-react'
 import { t, type TranslationKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { MIN_PICKS_FOR_PROFITABILITY } from '@/lib/leagues/personal-stats'
-import type { PersonalStatsPeriodView, PersonalStatsView, RivalKind, RivalView, StatCardView } from '@/lib/leagues/personal-stats-view'
+import { hasPersonalStats, type PersonalStatsPeriodView, type PersonalStatsView, type RivalKind, type RivalView, type StatCardView } from '@/lib/leagues/personal-stats-view'
 import { MemberAvatar, PalmaresSection } from './palmares-ui'
 
 // « Mes stats » du palmarès (#280) : tout est calculé côté serveur pour chaque
@@ -22,7 +22,7 @@ export function PersonalStats({ periods }: { periods: readonly PersonalStatsPeri
   const selected = periods.find((period) => period.key === selectedKey) ?? periods[0]
   if (!selected) return null
   const { view } = selected
-  const hasData = Object.values(view).some((stat) => stat !== null)
+  const hasData = hasPersonalStats(view)
 
   const selector = periods.length >= MIN_PERIODS_FOR_SELECTOR && (
     // Défile horizontalement quand les saisons s'accumulent (jamais de débordement de l'écran).
@@ -126,8 +126,8 @@ function StatCard({ label, card, low = false }: { label: string; card: StatCardV
 function Rivals({ view }: { view: PersonalStatsView }) {
   return (
     <ul className="grid grid-cols-2 gap-2">
-      <RivalCard kind="enemy" rival={view.enemy} attacked={view.traitor !== null} />
-      <RivalCard kind="adversary" rival={view.adversary} attacked={view.prey !== null} />
+      <RivalCard kind="enemy" rival={view.enemy} attacked={view.attackedBy} />
+      <RivalCard kind="adversary" rival={view.adversary} attacked={view.attackedOthers} />
       {view.traitor && <RivalCard kind="traitor" rival={view.traitor} wide={view.prey === null} />}
       {view.prey && <RivalCard kind="prey" rival={view.prey} wide={view.traitor === null} />}
     </ul>
@@ -156,7 +156,7 @@ const RIVAL_EMPTY = {
 function RivalCard({ kind, rival, attacked = false, wide = false }: {
   kind:      RivalKind
   rival:     RivalView | null
-  /** Carte de coût vide alors qu'il y a eu des attaques (toutes annulées par un bouclier). */
+  /** Carte de coût vide alors qu'il y a eu des attaques (annulées par un bouclier ou sans effet). */
   attacked?: boolean
   wide?:     boolean
 }) {
@@ -188,8 +188,10 @@ function RivalCard({ kind, rival, attacked = false, wide = false }: {
               <span>
                 {rival.attempt && (
                   <>
-                    {rival.attempt.label} <strong className="font-semibold text-foreground">{rival.attempt.points}</strong>
-                    {' · '}
+                    {rival.attempt.label}{' '}
+                    <strong aria-hidden className="font-semibold text-foreground">{rival.attempt.points}</strong>
+                    <span className="sr-only">{rival.attempt.srPoints}</span>
+                    <span aria-hidden>{' · '}</span>
                   </>
                 )}
                 {rival.shield}

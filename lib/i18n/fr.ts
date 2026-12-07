@@ -471,7 +471,7 @@ export const fr = {
         pointWordMany: "{count} points",
         // Lu juste après le pseudo : « Lenux, a tenté de te prendre 20 points ».
         srAmount: "{caption} {points}",
-        // Attaques toutes annulées : le joueur a été attaqué, mais rien ne lui a coûté.
+        // Attaques sans coût (annulées par un bouclier ou sans effet) : il y a eu attaque, mais rien n'a coûté.
         enemyNoCost: "Aucune attaque ne t'a encore coûté de points.",
         adversaryNoCost: "Aucune de tes attaques n'a encore coûté de points.",
       },

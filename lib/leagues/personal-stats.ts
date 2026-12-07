@@ -137,6 +137,9 @@ export interface PersonalStats {
   traitor:     Rival | null
   /** Celui à qui tu as tenté de prendre le plus ; seulement s'il n'est pas déjà `adversary`. */
   prey:        Rival | null
+  /** Au moins une attaque reçue / lancée sur la période, même annulée ou sans effet (messages vides). */
+  attackedBy:     boolean
+  attackedOthers: boolean
 }
 
 const SESSION_ORDER: readonly SessionType[] = ['sprint_qualifying', 'sprint_race', 'qualifying', 'race']
@@ -201,16 +204,18 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
   }
 
   const scoreOf = scoreLookup(input)
-  const received = rivalPair(rivalBalances(
+  const receivedRivals = rivalBalances(
     items.filter((item) => item.targetId === input.viewerId && item.actorId !== input.viewerId),
     (item) => item.actorId,
     scoreOf,
-  ))
-  const dealt = rivalPair(rivalBalances(
+  )
+  const dealtRivals = rivalBalances(
     items.filter((item) => item.actorId === input.viewerId && item.targetId !== null && item.targetId !== input.viewerId),
     (item) => item.targetId!,
     scoreOf,
-  ))
+  )
+  const received = rivalPair(receivedRivals)
+  const dealt = rivalPair(dealtRivals)
 
   return {
     exactPositions: exactPositions(sessions),
@@ -223,6 +228,8 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
     adversary:   dealt.costliest,
     traitor:     received.sneakiest,
     prey:        dealt.sneakiest,
+    attackedBy:     receivedRivals.length > 0,
+    attackedOthers: dealtRivals.length > 0,
   }
 }
 
@@ -281,9 +288,11 @@ function scoreLookup(input: PersonalStatsInput): ScoreLookup {
 }
 
 /**
- * Ce qu'une attaque annulée par un bouclier aurait pris, avec les formules du moteur.
- * Wild Card : sous bouclier, aucune autre attaque n'a touché la cible, donc son score
- * au moment du vol est exactement son score de base.
+ * Ce qu'une attaque annulée par un bouclier aurait pris, avec les formules du moteur,
+ * chiffrée seule (comme si c'était la seule attaque sur cette séance) : Wild Card sur
+ * le score de base de la cible, Bloquer sur les points du pilote visé. Une Wild Card
+ * annulée en même temps qu'un blocage annulé sur la même séance n'en tient donc pas
+ * compte : les attaques des autres joueurs sur une cible ne sont pas lues ici.
  */
 export function cancelledPoints(item: PersonalItemRow, scoreOf: ScoreLookup): number {
   if (!item.wasShielded || !item.gpId || !item.sessionType || !item.targetId) return 0

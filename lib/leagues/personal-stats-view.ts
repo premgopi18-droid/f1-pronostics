@@ -48,8 +48,8 @@ export interface RivalView {
   /** Gros chiffre : coût réel (ennemi, adversaire) ou total tenté (traître, proie). */
   points:  string
   unit:    string
-  /** Cartes de coût dont un bouclier a annulé des points : le total tenté, mis en avant. */
-  attempt: { label: string; points: string } | null
+  /** Cartes de coût dont un bouclier a annulé des points : le total tenté, mis en avant (et en toutes lettres). */
+  attempt: { label: string; points: string; srPoints: string } | null
   /** Ce qu'ont fait les boucliers (« 25 évités grâce à ton bouclier »), s'ils ont annulé des points. */
   shield:  string | null
   /** Attaques de la rivalité, annulées comprises. */
@@ -74,6 +74,18 @@ export interface PersonalStatsView {
   adversary:   RivalView | null
   traitor:     RivalView | null
   prey:        RivalView | null
+  /** Au moins une attaque reçue / lancée, même sans coût : choisit le message des cartes de coût vides. */
+  attackedBy:     boolean
+  attackedOthers: boolean
+}
+
+/** Les cartes de stats ; aucune remplie → message « tes stats apparaîtront… ». */
+const STAT_CARDS = [
+  'exactPositions', 'bestGp', 'bestDriver', 'bestTeam', 'worstDriver', 'worstTeam', 'enemy', 'adversary', 'traitor', 'prey',
+] as const satisfies readonly (keyof PersonalStatsView)[]
+
+export function hasPersonalStats(view: PersonalStatsView): boolean {
+  return STAT_CARDS.some((card) => view[card] !== null)
 }
 
 export interface PersonalStatsPeriodView {
@@ -155,6 +167,8 @@ export function formatPersonalStats(
     adversary:   stats.adversary && rivalView(stats.adversary, 'adversary', lookups),
     traitor:     stats.traitor && rivalView(stats.traitor, 'traitor', lookups),
     prey:        stats.prey && rivalView(stats.prey, 'prey', lookups),
+    attackedBy:     stats.attackedBy,
+    attackedOthers: stats.attackedOthers,
   }
 }
 
@@ -232,7 +246,11 @@ export function rivalView(rival: Rival, kind: RivalKind, lookups: PersonalStatsL
     unit:    pointsUnit(points),
     // Le total tenté n'est rappelé que sur les cartes de coût : c'est déjà le gros chiffre des cartes sournoises.
     attempt: card.measure === 'cost' && shield
-      ? { label: t(direction.attempt), points: `${integerFormat.format(rival.attempted)} ${pointsUnit(rival.attempted)}` }
+      ? {
+          label:    t(direction.attempt),
+          points:   `${integerFormat.format(rival.attempted)} ${pointsUnit(rival.attempted)}`,
+          srPoints: pointsWords(rival.attempted),
+        }
       : null,
     shield,
     attacks: attacksLabel(rival),

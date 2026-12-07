@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { t } from '@/lib/i18n'
+import { Eye, Shield, Target, type LucideIcon } from 'lucide-react'
+import { t, type TranslationKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { MIN_PICKS_FOR_PROFITABILITY } from '@/lib/leagues/personal-stats'
-import type { PersonalStatsPeriodView, RivalView, StatCardView } from '@/lib/leagues/personal-stats-view'
+import { hasPersonalStats, type PersonalStatsPeriodView, type PersonalStatsView, type RivalKind, type RivalView, type StatCardView } from '@/lib/leagues/personal-stats-view'
 import { MemberAvatar, PalmaresSection } from './palmares-ui'
 
 // « Mes stats » du palmarès (#280) : tout est calculé côté serveur pour chaque
@@ -21,7 +22,7 @@ export function PersonalStats({ periods }: { periods: readonly PersonalStatsPeri
   const selected = periods.find((period) => period.key === selectedKey) ?? periods[0]
   if (!selected) return null
   const { view } = selected
-  const hasData = Object.values(view).some((stat) => stat !== null)
+  const hasData = hasPersonalStats(view)
 
   const selector = periods.length >= MIN_PERIODS_FOR_SELECTOR && (
     // Défile horizontalement quand les saisons s'accumulent (jamais de débordement de l'écran).
@@ -84,10 +85,7 @@ export function PersonalStats({ periods }: { periods: readonly PersonalStatsPeri
             <StatCard label={t('palmares.myStats.worstTeam')} card={view.worstTeam} low />
           </ul>
 
-          <ul className="grid grid-cols-2 gap-2">
-            <RivalCard kind="enemy" rival={view.enemy} />
-            <RivalCard kind="adversary" rival={view.adversary} />
-          </ul>
+          <Rivals view={view} />
         </div>
       )}
       <p className="mt-2.5 px-0.5 text-2xs text-text-muted">{selected.note}</p>
@@ -120,35 +118,90 @@ function StatCard({ label, card, low = false }: { label: string; card: StatCardV
   )
 }
 
-function RivalCard({ kind, rival }: { kind: 'enemy' | 'adversary'; rival: RivalView | null }) {
-  const enemy = kind === 'enemy'
+/**
+ * Rivalités (#287) : pire ennemi et meilleur adversaire (coût réel) toujours
+ * affichés ; traître et proie (total tenté, boucliers compris) seulement quand ils
+ * désignent un autre joueur. Une carte sournoise seule prend toute la largeur.
+ */
+function Rivals({ view }: { view: PersonalStatsView }) {
   return (
-    <li
-      className={cn(
-        'flex min-w-0 flex-col gap-1.5 rounded-2xl border border-border bg-gradient-to-br to-card p-3',
-        enemy ? 'from-destructive-soft' : 'from-success-soft',
-      )}
-    >
-      <span className="text-xs text-text-secondary">{t(enemy ? 'palmares.myStats.enemy' : 'palmares.myStats.adversary')}</span>
+    <ul className="grid grid-cols-2 gap-2">
+      <RivalCard kind="enemy" rival={view.enemy} attacked={view.attackedBy} />
+      <RivalCard kind="adversary" rival={view.adversary} attacked={view.attackedOthers} />
+      {view.traitor && <RivalCard kind="traitor" rival={view.traitor} wide={view.prey === null} />}
+      {view.prey && <RivalCard kind="prey" rival={view.prey} wide={view.traitor === null} />}
+    </ul>
+  )
+}
+
+/** Style de chaque carte : coût réel (rouge / vert) ou sournoise (ambre, pointillés, icône). */
+const RIVAL_CARD_STYLE = {
+  enemy:     { label: 'palmares.myStats.enemy',     card: 'border-border from-destructive-soft',         value: 'text-destructive', Icon: null },
+  adversary: { label: 'palmares.myStats.adversary', card: 'border-border from-success-soft',             value: 'text-success',     Icon: null },
+  traitor:   { label: 'palmares.myStats.traitor',   card: 'border-dashed border-warning/55 from-warning-soft', value: 'text-warning', Icon: Eye },
+  prey:      { label: 'palmares.myStats.prey',      card: 'border-dashed border-warning/55 from-warning-soft', value: 'text-warning', Icon: Target },
+} as const satisfies Record<RivalKind, { label: TranslationKey; card: string; value: string; Icon: LucideIcon | null }>
+
+/** Bouclier de la ligne « évités / perdus » : le tien t'a protégé (vert), le sien t'a bloqué (rouge). */
+const SHIELD_COLOR = {
+  enemy: 'text-success', traitor: 'text-success', adversary: 'text-destructive', prey: 'text-destructive',
+} as const satisfies Record<RivalKind, string>
+
+/** Messages vides des cartes de coût : personne n'a attaqué, ou toutes les attaques ont été annulées. */
+const RIVAL_EMPTY = {
+  enemy:     { none: 'palmares.myStats.enemyEmpty',     noCost: 'palmares.myStats.rivals.enemyNoCost' },
+  adversary: { none: 'palmares.myStats.adversaryEmpty', noCost: 'palmares.myStats.rivals.adversaryNoCost' },
+} as const satisfies Record<'enemy' | 'adversary', { none: TranslationKey; noCost: TranslationKey }>
+
+function RivalCard({ kind, rival, attacked = false, wide = false }: {
+  kind:      RivalKind
+  rival:     RivalView | null
+  /** Carte de coût vide alors qu'il y a eu des attaques (annulées par un bouclier ou sans effet). */
+  attacked?: boolean
+  wide?:     boolean
+}) {
+  const style = RIVAL_CARD_STYLE[kind]
+  const Icon = style.Icon
+  return (
+    <li className={cn('flex min-w-0 flex-col gap-1.5 rounded-2xl border bg-gradient-to-br to-card p-3', style.card, wide && 'col-span-2')}>
+      <span className={cn('flex items-center gap-1.5 text-xs', Icon ? 'text-warning' : 'text-text-secondary')}>
+        {Icon && <Icon aria-hidden className="size-3.5 shrink-0" />}
+        {t(style.label)}
+      </span>
       {rival ? (
         <>
           <span className="flex min-w-0 items-center gap-2 text-sm font-bold text-foreground">
             <MemberAvatar profile={rival.profile} size={RIVAL_AVATAR} />
             <span className="truncate">{rival.profile.pseudo}</span>
           </span>
-          <span className={cn('font-numeric text-2xl font-bold leading-none tabular-nums', enemy ? 'text-destructive' : 'text-success')}>
-            <span aria-hidden>
-              {enemy ? '−' : '+'}{rival.points}
-              <span className="ml-1 text-xs font-semibold text-text-secondary">{t('palmares.pointsUnit')}</span>
+          <span className="flex flex-col gap-0.5">
+            <span aria-hidden className="text-2xs text-text-secondary">{rival.caption}</span>
+            <span aria-hidden className={cn('font-numeric text-2xl font-bold leading-none tabular-nums', style.value)}>
+              {rival.points}
+              <span className="ml-1 text-xs font-semibold text-text-secondary">{rival.unit}</span>
             </span>
-            <span className="sr-only">
-              {t(enemy ? 'palmares.myStats.lostPoints' : 'palmares.myStats.wonPoints', { points: rival.points })}
-            </span>
+            <span className="sr-only">{rival.srLabel}</span>
           </span>
-          <span className="text-2xs leading-snug text-text-muted">{rival.detail}</span>
+          {rival.shield && (
+            <span className="flex items-start gap-1.5 text-2xs leading-snug text-text-secondary">
+              <Shield aria-hidden className={cn('mt-px size-3 shrink-0', SHIELD_COLOR[kind])} />
+              <span>
+                {rival.attempt && (
+                  <>
+                    {rival.attempt.label}{' '}
+                    <strong aria-hidden className="font-semibold text-foreground">{rival.attempt.points}</strong>
+                    <span className="sr-only">{rival.attempt.srPoints}</span>
+                    <span aria-hidden>{' · '}</span>
+                  </>
+                )}
+                {rival.shield}
+              </span>
+            </span>
+          )}
+          <span className="text-2xs leading-snug text-text-muted">{rival.attacks}</span>
         </>
-      ) : (
-        <span className="text-xs text-text-muted">{t(enemy ? 'palmares.myStats.enemyEmpty' : 'palmares.myStats.adversaryEmpty')}</span>
+      ) : (kind === 'enemy' || kind === 'adversary') && (
+        <span className="text-xs text-text-muted">{t(attacked ? RIVAL_EMPTY[kind].noCost : RIVAL_EMPTY[kind].none)}</span>
       )}
     </li>
   )

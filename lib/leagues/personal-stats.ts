@@ -1,8 +1,10 @@
 import type { SessionType } from '@/lib/scoring/types'
+import { blockedDriverPoints, wildCardStolenPoints } from '@/lib/scoring/attack-effects'
 
 // « Mes stats » du palmarès (#280) — stats individuelles du joueur qui regarde,
 // logique pure. La page fournit ses séances scorées (verrouillées) et les items
-// révélés de la ligue ; rien ici ne lit la base.
+// révélés de la ligue (et, pour chiffrer les attaques annulées par un bouclier,
+// les scores de leurs cibles) ; rien ici ne lit la base.
 
 /** Un pilote (ou une écurie) n'est jugé « peu rentable » qu'à partir de ce nombre de pronos. */
 export const MIN_PICKS_FOR_PROFITABILITY = 5
@@ -13,8 +15,10 @@ const DRIVER_BONUS_ITEMS = new Set(['dnf_prediction', 'underdog_top5'])
 const TEAM_BONUS_ITEMS = new Set(['no_points_team'])
 /** Item qui retire à la cible les points de position d'un pilote : déduits de ce pilote. */
 const BLOCK_ITEM = 'block_driver'
+/** Item qui vole la moitié des points d'une séance à la cible. */
+const WILD_CARD_ITEM = 'wild_card'
 /** Items qui prennent des points à un autre joueur (ennemi / adversaire). */
-const ATTACK_ITEMS = new Set(['block_driver', 'wild_card'])
+const ATTACK_ITEMS = new Set([BLOCK_ITEM, WILD_CARD_ITEM])
 
 /** Une séance scorée du joueur, avec le détail des points par pilote prédit. */
 export interface PersonalSessionRow {
@@ -43,14 +47,29 @@ export interface PersonalItemRow {
   itemType:        string
   driverCode:      string | null
   constructorCode: string | null
+  /** Séance visée par un item à séance (Bloquer, Wild Card…). */
+  sessionType:     string | null
+  /** Attaque annulée par le bouclier de sa cible (#287). */
+  wasShielded:     boolean
   deltaActor:      number
   deltaTarget:     number
+}
+
+/** Score d'un rival sur une séance : sert à chiffrer une attaque du joueur annulée par son bouclier. */
+export interface RivalScoreRow {
+  userId:      string
+  gpId:        string
+  sessionType: string
+  baseScore:   number
+  breakdown:   readonly { code: string; pts: number }[]
 }
 
 export interface PersonalStatsInput {
   viewerId: string
   sessions: readonly PersonalSessionRow[]
   items:    readonly PersonalItemRow[]
+  /** Scores des cibles des attaques du joueur annulées par un bouclier. */
+  rivalScores: readonly RivalScoreRow[]
   /** Écurie d'un pilote sur un GP (résultats du GP, sinon line-up, sinon saison). */
   teamOf:   (season: number, gpId: string, driverCode: string) => string | null
 }
@@ -82,12 +101,19 @@ export interface BestGp {
   itemPoints: number
 }
 
+/** Bilan des attaques entre le joueur et un rival, dans un sens (#287). */
 export interface Rival {
-  userId:  string
-  points:  number
-  attacks: number
+  userId:    string
+  /** Points vraiment pris (ce qui a compté au classement). */
+  cost:      number
+  /** Points qu'auraient pris les attaques annulées par un bouclier. */
+  cancelled: number
+  /** Coût réel + points annulés. */
+  attempted: number
+  /** Toutes les attaques, annulées ou sans effet comprises. */
+  attacks:   number
   /** Nombre d'attaques par type d'item. */
-  byItem:  { itemType: string; count: number }[]
+  byItem:    { itemType: string; count: number }[]
 }
 
 /** Positions exactes de la période, et positions pronostiquées (base du taux). */
@@ -103,8 +129,17 @@ export interface PersonalStats {
   bestTeam:    Contribution | null
   worstDriver: Contribution | null
   worstTeam:   Contribution | null
+  /** Celui qui t'a le plus coûté. */
   enemy:       Rival | null
+  /** Celui à qui tu as le plus coûté. */
   adversary:   Rival | null
+  /** Celui qui a tenté de te prendre le plus, boucliers compris ; seulement s'il n'est pas déjà `enemy`. */
+  traitor:     Rival | null
+  /** Celui à qui tu as tenté de prendre le plus ; seulement s'il n'est pas déjà `adversary`. */
+  prey:        Rival | null
+  /** Au moins une attaque reçue / lancée sur la période, même annulée ou sans effet (messages vides). */
+  attackedBy:     boolean
+  attackedOthers: boolean
 }
 
 const SESSION_ORDER: readonly SessionType[] = ['sprint_qualifying', 'sprint_race', 'qualifying', 'race']
@@ -168,6 +203,20 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
     }
   }
 
+  const scoreOf = scoreLookup(input)
+  const receivedRivals = rivalBalances(
+    items.filter((item) => item.targetId === input.viewerId && item.actorId !== input.viewerId),
+    (item) => item.actorId,
+    scoreOf,
+  )
+  const dealtRivals = rivalBalances(
+    items.filter((item) => item.actorId === input.viewerId && item.targetId !== null && item.targetId !== input.viewerId),
+    (item) => item.targetId!,
+    scoreOf,
+  )
+  const received = rivalPair(receivedRivals)
+  const dealt = rivalPair(dealtRivals)
+
   return {
     exactPositions: exactPositions(sessions),
     bestGp:      bestGp(sessions),
@@ -175,8 +224,12 @@ export function buildPersonalStats(input: PersonalStatsInput, period: StatsPerio
     bestTeam:    mostPoints(teams),
     worstDriver: leastProfitable(drivers),
     worstTeam:   leastProfitable(teams),
-    enemy:       topRival(items.filter((item) => item.targetId === input.viewerId && item.actorId !== input.viewerId), (item) => item.actorId),
-    adversary:   topRival(items.filter((item) => item.actorId === input.viewerId && item.targetId !== null), (item) => item.targetId!),
+    enemy:       received.costliest,
+    adversary:   dealt.costliest,
+    traitor:     received.sneakiest,
+    prey:        dealt.sneakiest,
+    attackedBy:     receivedRivals.length > 0,
+    attackedOthers: dealtRivals.length > 0,
   }
 }
 
@@ -222,32 +275,76 @@ function leastProfitable(map: ReadonlyMap<string, Contribution>): Contribution |
     .sort((a, b) => a.points / a.picks - b.points / b.picks || b.picks - a.picks || a.code.localeCompare(b.code))[0] ?? null
 }
 
-/** Joueur avec qui les attaques ont le plus pesé (points pris à la cible). */
-function topRival(items: readonly PersonalItemRow[], counterpart: (item: PersonalItemRow) => string): Rival | null {
-  const rivals = new Map<string, { points: number; byItem: Map<string, number> }>()
+/** Score d'un joueur sur une séance (base et détail par pilote), s'il en a un. */
+type ScoreLookup = (userId: string, gpId: string, sessionType: string) => Pick<RivalScoreRow, 'baseScore' | 'breakdown'> | null
+
+/** Scores connus : ceux du joueur (attaques subies) et ceux des cibles de ses attaques annulées. */
+function scoreLookup(input: PersonalStatsInput): ScoreLookup {
+  const key = (userId: string, gpId: string, sessionType: string) => `${userId}:${gpId}:${sessionType}`
+  const scores = new Map<string, Pick<RivalScoreRow, 'baseScore' | 'breakdown'>>()
+  for (const session of input.sessions) scores.set(key(input.viewerId, session.gpId, session.sessionType), session)
+  for (const score of input.rivalScores) scores.set(key(score.userId, score.gpId, score.sessionType), score)
+  return (userId, gpId, sessionType) => scores.get(key(userId, gpId, sessionType)) ?? null
+}
+
+/**
+ * Ce qu'une attaque annulée par un bouclier aurait pris, avec les formules du moteur,
+ * chiffrée seule (comme si c'était la seule attaque sur cette séance) : Wild Card sur
+ * le score de base de la cible, Bloquer sur les points du pilote visé. Une Wild Card
+ * annulée en même temps qu'un blocage annulé sur la même séance n'en tient donc pas
+ * compte : les attaques des autres joueurs sur une cible ne sont pas lues ici.
+ */
+export function cancelledPoints(item: PersonalItemRow, scoreOf: ScoreLookup): number {
+  if (!item.wasShielded || !item.gpId || !item.sessionType || !item.targetId) return 0
+  const score = scoreOf(item.targetId, item.gpId, item.sessionType)
+  if (!score) return 0
+  if (item.itemType === WILD_CARD_ITEM) return wildCardStolenPoints(score.baseScore)
+  if (item.itemType === BLOCK_ITEM && item.driverCode) return blockedDriverPoints(score.breakdown, item.driverCode)
+  return 0
+}
+
+/** Bilan des attaques par rival, dans un sens (reçues ou lancées). */
+function rivalBalances(
+  items:       readonly PersonalItemRow[],
+  counterpart: (item: PersonalItemRow) => string,
+  scoreOf:     ScoreLookup,
+): Rival[] {
+  const rivals = new Map<string, { cost: number; cancelled: number; byItem: Map<string, number> }>()
   for (const item of items) {
-    if (!ATTACK_ITEMS.has(item.itemType) || item.deltaTarget >= 0) continue
-    const rival = rivals.get(counterpart(item)) ?? { points: 0, byItem: new Map<string, number>() }
-    rival.points += -item.deltaTarget
+    if (!ATTACK_ITEMS.has(item.itemType)) continue
+    const userId = counterpart(item)
+    const rival = rivals.get(userId) ?? { cost: 0, cancelled: 0, byItem: new Map<string, number>() }
+    rival.cost      += item.wasShielded ? 0 : Math.max(0, -item.deltaTarget)
+    rival.cancelled += cancelledPoints(item, scoreOf)
     rival.byItem.set(item.itemType, (rival.byItem.get(item.itemType) ?? 0) + 1)
-    rivals.set(counterpart(item), rival)
+    rivals.set(userId, rival)
   }
-  let best: Rival | null = null
-  for (const [userId, rival] of rivals) {
-    const attacks = [...rival.byItem.values()].reduce((sum, count) => sum + count, 0)
-    const candidate: Rival = {
-      userId,
-      points: rival.points,
-      attacks,
-      byItem: [...rival.byItem].map(([itemType, count]) => ({ itemType, count })).sort((a, b) => b.count - a.count || a.itemType.localeCompare(b.itemType)),
-    }
-    // Départage : le plus de points, puis le plus d'attaques, puis un ordre stable
-    // (indépendant de l'ordre de lecture en base).
-    const better = !best
-      || candidate.points > best.points
-      || (candidate.points === best.points && (candidate.attacks > best.attacks
-        || (candidate.attacks === best.attacks && candidate.userId < best.userId)))
-    if (better) best = candidate
-  }
-  return best
+  return [...rivals].map(([userId, rival]) => ({
+    userId,
+    cost:      rival.cost,
+    cancelled: rival.cancelled,
+    attempted: rival.cost + rival.cancelled,
+    attacks:   [...rival.byItem.values()].reduce((sum, count) => sum + count, 0),
+    byItem:    [...rival.byItem]
+      .map(([itemType, count]) => ({ itemType, count }))
+      .sort((a, b) => b.count - a.count || a.itemType.localeCompare(b.itemType)),
+  }))
+}
+
+/** Ordre stable, indépendant de l'ordre de lecture en base. */
+const byUserId = (a: Rival, b: Rival) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0)
+/** Le plus de points vraiment pris, puis le plus d'attaques. */
+const byCost = (a: Rival, b: Rival) => b.cost - a.cost || b.attacks - a.attacks || byUserId(a, b)
+/** Le plus de points tentés, puis vraiment pris, puis le plus d'attaques. */
+const byAttempt = (a: Rival, b: Rival) => b.attempted - a.attempted || byCost(a, b)
+
+/**
+ * Le rival qui a le plus coûté, et le plus « sournois » (le plus tenté, boucliers
+ * compris) s'il est un autre joueur. Avec ces départages, un sournois distinct a
+ * forcément des points annulés : sa carte n'apparaît que quand un bouclier a joué.
+ */
+function rivalPair(rivals: readonly Rival[]): { costliest: Rival | null; sneakiest: Rival | null } {
+  const costliest = rivals.filter((rival) => rival.cost > 0).sort(byCost)[0] ?? null
+  const sneakiest = rivals.filter((rival) => rival.attempted > 0).sort(byAttempt)[0] ?? null
+  return { costliest, sneakiest: sneakiest && sneakiest.userId !== costliest?.userId ? sneakiest : null }
 }

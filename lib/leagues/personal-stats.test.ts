@@ -6,6 +6,7 @@ import {
   type PersonalItemRow,
   type PersonalSessionRow,
   type PersonalStatsInput,
+  type RivalScoreRow,
 } from './personal-stats'
 
 const ME = 'me'
@@ -28,14 +29,19 @@ const session = (overrides: Partial<PersonalSessionRow>): PersonalSessionRow => 
 
 const item = (overrides: Partial<PersonalItemRow>): PersonalItemRow => ({
   season: 2026, gpId: 'gp-1', actorId: ME, targetId: null, itemType: 'shield',
-  driverCode: null, constructorCode: null, deltaActor: 0, deltaTarget: 0,
+  driverCode: null, constructorCode: null, sessionType: null, wasShielded: false, deltaActor: 0, deltaTarget: 0,
   ...overrides,
 })
 
-const input = (sessions: PersonalSessionRow[], items: PersonalItemRow[] = []): PersonalStatsInput => ({
+const input = (
+  sessions:    PersonalSessionRow[],
+  items:       PersonalItemRow[] = [],
+  rivalScores: RivalScoreRow[] = [],
+): PersonalStatsInput => ({
   viewerId: ME,
   sessions,
   items,
+  rivalScores,
   teamOf: (_season, _gp, code) => TEAMS[code] ?? null,
 })
 
@@ -131,7 +137,7 @@ describe('pilotes et écuries', () => {
     expect(stats.bestDriver).toMatchObject({ code: 'NOR', points: 18 })
     expect(stats.bestTeam).toMatchObject({ code: 'MCLAREN', points: 18 })
     // VER n'est pas « meilleur » (0 pt gardé) ; le blocage reste compté chez l'ennemi.
-    expect(stats.enemy).toMatchObject({ userId: 'lea', points: 25 })
+    expect(stats.enemy).toMatchObject({ userId: 'lea', cost: 25 })
   })
 
   it('blocage annulé par un bouclier, ou joué par moi : rien de déduit', () => {
@@ -186,21 +192,132 @@ describe('rivalités', () => {
       item({ actorId: 'karim', targetId: ME, itemType: 'block_driver', deltaTarget: -12 }),
     ]), 'all')
     expect(stats.enemy).toEqual({
-      userId: 'lea', points: 31, attacks: 3,
+      userId: 'lea', cost: 31, cancelled: 0, attempted: 31, attacks: 3,
       byItem: [{ itemType: 'wild_card', count: 2 }, { itemType: 'block_driver', count: 1 }],
     })
+    // Sans bouclier, le plus « sournois » est le même joueur : pas de carte traître.
+    expect(stats.traitor).toBeNull()
   })
 
-  it('meilleur adversaire : celui à qui j’ai pris le plus ; une attaque bloquée par un bouclier ne compte pas', () => {
+  it('meilleur adversaire : celui à qui j’ai pris le plus ; une attaque sans effet compte comme attaque', () => {
     const stats = buildPersonalStats(input([], [
       item({ targetId: 'karim', itemType: 'wild_card', deltaActor: 24, deltaTarget: -24 }),
-      item({ targetId: 'lea', itemType: 'block_driver', deltaTarget: 0 }),
+      item({ targetId: 'karim', itemType: 'block_driver', driverCode: 'STR', deltaTarget: 0 }),
+      item({ targetId: 'lea', itemType: 'block_driver', deltaTarget: -5 }),
     ]), 'all')
-    expect(stats.adversary).toMatchObject({ userId: 'karim', points: 24, attacks: 1 })
+    expect(stats.adversary).toMatchObject({ userId: 'karim', cost: 24, attacks: 2 })
+    expect(stats.prey).toBeNull()
   })
 
-  it('personne ne m’a attaqué → pas d’ennemi', () => {
-    expect(buildPersonalStats(input([]), 'all').enemy).toBeNull()
+  it('personne ne m’a attaqué → ni ennemi ni traître', () => {
+    const stats = buildPersonalStats(input([]), 'all')
+    expect(stats.enemy).toBeNull()
+    expect(stats.traitor).toBeNull()
+    expect(stats.attackedBy).toBe(false)
+    expect(stats.attackedOthers).toBe(false)
+  })
+
+  it('attaque sans effet (pilote bloqué à 0 pt) : pas d’ennemi, mais l’attaque est signalée', () => {
+    const stats = buildPersonalStats(input([], [
+      item({ actorId: 'lea', targetId: ME, itemType: 'block_driver', driverCode: 'STR', deltaTarget: 0 }),
+    ]), 'all')
+    expect(stats.enemy).toBeNull()
+    expect(stats.traitor).toBeNull()
+    expect(stats.attackedBy).toBe(true)
+    expect(stats.attackedOthers).toBe(false)
+  })
+})
+
+describe('rivalités — boucliers (#287)', () => {
+  // Cas réel (Les Théoristes 2026), vu par Premou : Lenux tente une Wild Card sur sa
+  // course d'Italie (40 pts) annulée par son bouclier ; Victor lui en vole 14 au Brésil.
+  // Premou vole 14 pts à Lenux (Wild Card, Brésil) et en bloque 5 à Victor (VER).
+  const italy = session({ gpId: 'ita', sessionType: 'race', baseScore: 40, finalScore: 40, breakdown: [{ code: 'VER', pts: 25 }] })
+  const premouView = input([italy], [
+    item({ gpId: 'ita', actorId: 'lenux', targetId: ME, itemType: 'wild_card', sessionType: 'race', wasShielded: true }),
+    item({ gpId: 'bra', actorId: 'victor', targetId: ME, itemType: 'wild_card', sessionType: 'race', deltaActor: 14, deltaTarget: -14 }),
+    item({ gpId: 'bra', actorId: ME, targetId: 'lenux', itemType: 'wild_card', sessionType: 'race', deltaActor: 14, deltaTarget: -14 }),
+    item({ gpId: 'lvg', actorId: ME, targetId: 'victor', itemType: 'block_driver', sessionType: 'race', driverCode: 'VER', deltaTarget: -5 }),
+  ])
+
+  it('cas réel, vu par Premou : ennemi Victor, adversaire Lenux, traître Lenux (20 pts tentés, tous évités)', () => {
+    const stats = buildPersonalStats(premouView, 'all')
+    expect(stats.enemy).toMatchObject({ userId: 'victor', cost: 14, cancelled: 0 })
+    expect(stats.adversary).toMatchObject({ userId: 'lenux', cost: 14 })
+    expect(stats.traitor).toMatchObject({ userId: 'lenux', cost: 0, cancelled: 20, attempted: 20, attacks: 1 })
+    // La proie serait Lenux, déjà meilleur adversaire : pas de carte.
+    expect(stats.prey).toBeNull()
+  })
+
+  it('cas réel, vu par Lenux : proie Premou, grâce au score de la cible lu pour l’attaque annulée', () => {
+    const stats = buildPersonalStats({
+      ...input([], [
+        item({ gpId: 'ita', actorId: ME, targetId: 'premou', itemType: 'wild_card', sessionType: 'race', wasShielded: true }),
+        item({ gpId: 'bra', actorId: 'premou', targetId: ME, itemType: 'wild_card', sessionType: 'race', deltaTarget: -14 }),
+        item({ gpId: 'lvg', actorId: ME, targetId: 'victor', itemType: 'block_driver', sessionType: 'race', driverCode: 'NOR', deltaTarget: -5 }),
+        item({ gpId: 'lvg', actorId: 'victor', targetId: ME, itemType: 'block_driver', sessionType: 'race', driverCode: 'PIA', deltaTarget: -1 }),
+      ], [{ userId: 'premou', gpId: 'ita', sessionType: 'race', baseScore: 40, breakdown: [] }]),
+    }, 'all')
+    expect(stats.enemy).toMatchObject({ userId: 'premou', cost: 14 })
+    expect(stats.adversary).toMatchObject({ userId: 'victor', cost: 5 })
+    expect(stats.prey).toMatchObject({ userId: 'premou', cost: 0, cancelled: 20, attempted: 20 })
+    expect(stats.traitor).toBeNull()
+  })
+
+  it('Bloquer annulé : les points du pilote visé dans le prono de la cible, sur la séance visée', () => {
+    const stats = buildPersonalStats(input(
+      [italy, session({ gpId: 'ita', sessionType: 'qualifying', breakdown: [{ code: 'VER', pts: 9 }] })],
+      [item({ gpId: 'ita', actorId: 'lea', targetId: ME, itemType: 'block_driver', sessionType: 'race', driverCode: 'VER', wasShielded: true })],
+    ), 'all')
+    expect(stats.traitor).toMatchObject({ userId: 'lea', cancelled: 25 })
+    expect(stats.enemy).toBeNull()
+  })
+
+  it('cible sans score sur la séance visée : 0 pt annulé, l’attaque compte quand même', () => {
+    const stats = buildPersonalStats(input([], [
+      item({ gpId: 'ita', actorId: ME, targetId: 'lea', itemType: 'wild_card', sessionType: 'race', wasShielded: true }),
+      item({ gpId: 'ita', actorId: 'lea', targetId: ME, itemType: 'wild_card', sessionType: 'race', wasShielded: true }),
+    ]), 'all')
+    // Rien de tenté en points : pas de carte, ni de coût ni sournoise.
+    expect(stats.prey).toBeNull()
+    expect(stats.traitor).toBeNull()
+    expect(stats.adversary).toBeNull()
+  })
+
+  it('ennemi et traître identiques : une seule carte, avec les points annulés dans son bilan', () => {
+    const stats = buildPersonalStats(input([italy], [
+      item({ gpId: 'ita', actorId: 'lea', targetId: ME, itemType: 'wild_card', sessionType: 'race', wasShielded: true }),
+      item({ gpId: 'bra', actorId: 'lea', targetId: ME, itemType: 'block_driver', sessionType: 'race', deltaTarget: -5 }),
+    ]), 'all')
+    expect(stats.enemy).toMatchObject({ userId: 'lea', cost: 5, cancelled: 20, attempted: 25, attacks: 2 })
+    expect(stats.traitor).toBeNull()
+  })
+
+  it('départage du traître : à total tenté égal, le coût réel l’emporte', () => {
+    // Léa : 20 tentés, 0 pris. Karim : 20 tentés, 20 pris.
+    const stats = buildPersonalStats(input([italy], [
+      item({ gpId: 'ita', actorId: 'lea', targetId: ME, itemType: 'wild_card', sessionType: 'race', wasShielded: true }),
+      item({ gpId: 'bra', actorId: 'karim', targetId: ME, itemType: 'wild_card', sessionType: 'race', deltaTarget: -20 }),
+    ]), 'all')
+    expect(stats.enemy?.userId).toBe('karim')
+    // Karim est aussi le plus « sournois » (même tenté, plus de coût) : pas de carte traître.
+    expect(stats.traitor).toBeNull()
+  })
+
+  it('traître distinct de l’ennemi : plus de points tentés que lui', () => {
+    // Léa : 20 tentés, 0 pris. Karim : 12 pris.
+    const stats = buildPersonalStats(input([italy], [
+      item({ gpId: 'ita', actorId: 'lea', targetId: ME, itemType: 'wild_card', sessionType: 'race', wasShielded: true }),
+      item({ gpId: 'bra', actorId: 'karim', targetId: ME, itemType: 'block_driver', sessionType: 'race', deltaTarget: -12 }),
+    ]), 'all')
+    expect(stats.enemy?.userId).toBe('karim')
+    expect(stats.traitor).toMatchObject({ userId: 'lea', attempted: 20 })
+  })
+
+  it('une saison ne compte que ses attaques', () => {
+    const stats = buildPersonalStats(premouView, 2027)
+    expect(stats.traitor).toBeNull()
+    expect(stats.enemy).toBeNull()
   })
 })
 

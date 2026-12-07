@@ -1,4 +1,5 @@
 import { ITEM_BONUS_POINTS } from './constants'
+import { blockedDriverPoints, wildCardStolenPoints } from './attack-effects'
 import type {
   DriverResult,
   GPItemType,
@@ -103,7 +104,7 @@ function resolveBlock(
     return
   }
 
-  const pts = victim.breakdown.find(e => e.code === driverCode)?.pts ?? 0
+  const pts = blockedDriverPoints(victim.breakdown, driverCode)
   victim.finalScore -= pts
   item.effectApplied     = pts > 0
   item.pointsDeltaActor  = 0              // bloquer ne rapporte rien à l'acteur
@@ -129,7 +130,7 @@ export function resolveWildCards(
 
     const victimKey   = scoreKey(targetUserId, sessionType)
     const attackerKey = scoreKey(wc.userId, sessionType)
-    const stolen      = Math.floor((snapshot.get(victimKey) ?? 0) / 2)
+    const stolen      = wildCardStolenPoints(snapshot.get(victimKey) ?? 0)
 
     const victim   = scores.get(victimKey)
     const attacker = scores.get(attackerKey)

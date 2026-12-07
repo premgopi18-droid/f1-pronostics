@@ -34,10 +34,28 @@ export interface StatCardView {
   detail: string | null
 }
 
+/**
+ * Les 4 cartes de rivalité (#287). Coût réel : pire ennemi (reçu) et meilleur
+ * adversaire (infligé). Total tenté, boucliers compris : traître (reçu) et proie
+ * (infligé), les cartes « sournoises ».
+ */
+export type RivalKind = 'enemy' | 'adversary' | 'traitor' | 'prey'
+
 export interface RivalView {
   profile: ProfileSummary
+  /** Libellé du gros chiffre (« t'a coûté », « a tenté de te prendre »…). */
+  caption: string
+  /** Gros chiffre : coût réel (ennemi, adversaire) ou total tenté (traître, proie). */
   points:  string
-  detail:  string
+  unit:    string
+  /** Cartes de coût dont un bouclier a annulé des points : le total tenté, mis en avant. */
+  attempt: { label: string; points: string } | null
+  /** Ce qu'ont fait les boucliers (« 25 évités grâce à ton bouclier »), s'ils ont annulé des points. */
+  shield:  string | null
+  /** Attaques de la rivalité, annulées comprises. */
+  attacks: string
+  /** Libellé et chiffre en toutes lettres, pour les lecteurs d'écran (lu après le pseudo). */
+  srLabel: string
 }
 
 export interface ExactPositionsView {
@@ -54,6 +72,8 @@ export interface PersonalStatsView {
   worstTeam:   StatCardView | null
   enemy:       RivalView | null
   adversary:   RivalView | null
+  traitor:     RivalView | null
+  prey:        RivalView | null
 }
 
 export interface PersonalStatsPeriodView {
@@ -131,8 +151,10 @@ export function formatPersonalStats(
     bestTeam:    stats.bestTeam && totalCard(stats.bestTeam, lookups.teamName, lookups.teamColor),
     worstDriver: stats.worstDriver && ratioCard(stats.worstDriver, lookups.driverName, driverColor),
     worstTeam:   stats.worstTeam && ratioCard(stats.worstTeam, lookups.teamName, lookups.teamColor),
-    enemy:       stats.enemy && rivalView(stats.enemy, lookups),
-    adversary:   stats.adversary && rivalView(stats.adversary, lookups),
+    enemy:       stats.enemy && rivalView(stats.enemy, 'enemy', lookups),
+    adversary:   stats.adversary && rivalView(stats.adversary, 'adversary', lookups),
+    traitor:     stats.traitor && rivalView(stats.traitor, 'traitor', lookups),
+    prey:        stats.prey && rivalView(stats.prey, 'prey', lookups),
   }
 }
 
@@ -167,7 +189,59 @@ function ratioCard(entry: Contribution, name: (code: string) => string, color: (
   }
 }
 
-function rivalView(rival: Rival, lookups: PersonalStatsLookups): RivalView {
+/** Sens de la rivalité : attaques reçues (ton bouclier les évite) ou lancées (son bouclier te les fait perdre). */
+const RIVAL_DIRECTION = {
+  received: {
+    attempt:    'palmares.myStats.rivals.attemptReceived',
+    shieldAll:  'palmares.myStats.rivals.avoidedAll',
+    shieldOne:  'palmares.myStats.rivals.avoidedOne',
+    shieldMany: 'palmares.myStats.rivals.avoidedMany',
+  },
+  dealt: {
+    attempt:    'palmares.myStats.rivals.attemptDealt',
+    shieldAll:  'palmares.myStats.rivals.lostAll',
+    shieldOne:  'palmares.myStats.rivals.lostOne',
+    shieldMany: 'palmares.myStats.rivals.lostMany',
+  },
+} as const
+
+/** Chaque carte : son sens, son gros chiffre (coût réel ou total tenté) et son libellé. */
+const RIVAL_CARDS = {
+  enemy:     { direction: 'received', measure: 'cost',      caption: 'palmares.myStats.rivals.costReceived' },
+  adversary: { direction: 'dealt',    measure: 'cost',      caption: 'palmares.myStats.rivals.costDealt' },
+  traitor:   { direction: 'received', measure: 'attempted', caption: 'palmares.myStats.rivals.attemptReceived' },
+  prey:      { direction: 'dealt',    measure: 'attempted', caption: 'palmares.myStats.rivals.attemptDealt' },
+} as const satisfies Record<RivalKind, { direction: keyof typeof RIVAL_DIRECTION; measure: 'cost' | 'attempted'; caption: string }>
+
+export function rivalView(rival: Rival, kind: RivalKind, lookups: PersonalStatsLookups): RivalView {
+  const card = RIVAL_CARDS[kind]
+  const direction = RIVAL_DIRECTION[card.direction]
+  const caption = t(card.caption)
+  const points = rival[card.measure]
+  const shield = rival.cancelled === 0
+    ? null
+    : rival.cancelled === rival.attempted
+      ? t(direction.shieldAll)
+      : rival.cancelled === 1
+        ? t(direction.shieldOne)
+        : t(direction.shieldMany, { count: integerFormat.format(rival.cancelled) })
+  return {
+    profile: lookups.profile(rival.userId),
+    caption,
+    points:  integerFormat.format(points),
+    unit:    pointsUnit(points),
+    // Le total tenté n'est rappelé que sur les cartes de coût : c'est déjà le gros chiffre des cartes sournoises.
+    attempt: card.measure === 'cost' && shield
+      ? { label: t(direction.attempt), points: `${integerFormat.format(rival.attempted)} ${pointsUnit(rival.attempted)}` }
+      : null,
+    shield,
+    attacks: attacksLabel(rival),
+    srLabel: t('palmares.myStats.rivals.srAmount', { caption, points: pointsWords(points) }),
+  }
+}
+
+/** « 4 attaques · Wild Card, Bloquer ×3 » (×n seulement au-delà d'une). */
+function attacksLabel(rival: Rival): string {
   const attacks = rival.attacks === 1
     ? t('palmares.myStats.attacksOne')
     : t('palmares.myStats.attacksMany', { count: rival.attacks })
@@ -176,11 +250,18 @@ function rivalView(rival: Rival, lookups: PersonalStatsLookups): RivalView {
     const item = key ? t(key) : itemType
     return count > 1 ? t('palmares.myStats.itemCount', { item, count }) : item
   })
-  return {
-    profile: lookups.profile(rival.userId),
-    points:  integerFormat.format(rival.points),
-    detail:  [attacks, byItem.join(', ')].join(' · '),
-  }
+  return [attacks, byItem.join(', ')].join(' · ')
+}
+
+/** « pt » jusqu'à 1, « pts » au-delà (0 pt, 1 pt, 14 pts). */
+function pointsUnit(points: number): string {
+  return points <= 1 ? t('palmares.myStats.rivals.pointUnit') : t('palmares.pointsUnit')
+}
+
+/** Points en toutes lettres, pour les lecteurs d'écran. */
+function pointsWords(points: number): string {
+  const count = integerFormat.format(points)
+  return points <= 1 ? t('palmares.myStats.rivals.pointWordOne', { count }) : t('palmares.myStats.rivals.pointWordMany', { count })
 }
 
 function picksLabel(count: number): string {

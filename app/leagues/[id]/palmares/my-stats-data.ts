@@ -5,12 +5,14 @@ import { DEFAULT_TEAM_COLOR, TEAM_COLORS } from '@/lib/f1/team-colors'
 import { isUuid } from '@/lib/uuid'
 import type { BreakdownEntry, SessionType } from '@/lib/scoring/types'
 import type { ProfileSummary } from '@/lib/leagues/standings'
-import type { PersonalItemRow, PersonalSessionRow, PersonalStatsInput } from '@/lib/leagues/personal-stats'
+import type { PersonalItemRow, PersonalSessionRow, PersonalStatsInput, RivalScoreRow } from '@/lib/leagues/personal-stats'
 import type { PersonalStatsLookups } from '@/lib/leagues/personal-stats-view'
 
 // « Mes stats » du palmarès (#280) — lecture des données du seul joueur qui regarde,
 // avec le client cookie. Rien sur les pronos des autres : ses propres scores, son
-// meilleur tour, et les items révélés (résolus) qu'il a joués ou subis.
+// meilleur tour, et les items révélés (résolus) qu'il a joués ou subis. Seule
+// exception, pour chiffrer ses attaques annulées par un bouclier (#287) : les
+// scores de leurs cibles sur les séances visées, déjà scorées.
 
 export interface PersonalStatsData {
   input:   PersonalStatsInput
@@ -62,7 +64,7 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
     fetchAllPaged((from, to) =>
       supabase
         .from('items_played')
-        .select('id, season, gp_id, user_id, item_type, payload, points_delta_actor, points_delta_target')
+        .select('id, season, gp_id, user_id, item_type, payload, was_shielded, points_delta_actor, points_delta_target')
         .eq('league_id', leagueId)
         .not('resolved_at', 'is', null)
         .or(`user_id.eq.${userId},payload->>target_user_id.eq.${userId}`)
@@ -74,9 +76,9 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
   const seasons = [...new Set([...scores.map((score) => score.season), ...items.map((item) => item.season)])]
 
   // Écurie de chaque pilote : celle de la course du GP, sinon celle de la saison.
-  const [raceResults, drivers, constructors] = seasons.length === 0
-    ? [[], [], []]
-    : await Promise.all([
+  const teamData = seasons.length === 0
+    ? Promise.resolve([[], [], []] as const)
+    : Promise.all([
         fetchAllPaged((from, to) =>
           supabase
             .from('session_results')
@@ -103,6 +105,10 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
             .range(from, to),
         ),
       ])
+  const [[raceResults, drivers, constructors], rivalScores] = await Promise.all([
+    teamData,
+    readShieldedTargetScores(supabase, leagueId, userId, items),
+  ])
 
   const fastestLapBySession = new Map(
     fastestLaps.flatMap((row) => (row.drivers ? [[row.session_id, row.drivers.code] as const] : [])),
@@ -140,6 +146,8 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
       itemType:        item.item_type,
       driverCode:      typeof payload.driver_code === 'string' ? payload.driver_code : null,
       constructorCode: typeof payload.constructor_code === 'string' ? payload.constructor_code : null,
+      sessionType:     typeof payload.session_type === 'string' ? payload.session_type : null,
+      wasShielded:     item.was_shielded ?? false,
       deltaActor:      item.points_delta_actor ?? 0,
       deltaTarget:     item.points_delta_target ?? 0,
     }
@@ -175,6 +183,7 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
       viewerId: userId,
       sessions,
       items:    personalItems,
+      rivalScores,
       teamOf:   (season, gpId, code) => raceTeam.get(`${gpId}:${code}`) ?? seasonTeam.get(`${season}:${code}`) ?? null,
     },
     lookups: {
@@ -188,6 +197,44 @@ async function readPersonalStatsData(leagueId: string, userId: string): Promise<
       teamColor,
     },
   }
+}
+
+/**
+ * Scores des cibles des attaques du joueur annulées par un bouclier (#287), pour
+ * chiffrer ce qu'elles auraient pris. Séances déjà scorées et items déjà révélés
+ * uniquement : rien qui ne soit visible ailleurs dans la ligue.
+ */
+async function readShieldedTargetScores(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  leagueId: string,
+  userId:   string,
+  items:    readonly { user_id: string; gp_id: string | null; payload: unknown; was_shielded: boolean | null }[],
+): Promise<RivalScoreRow[]> {
+  const shielded = items.flatMap((item) => {
+    const target = (item.payload as Record<string, unknown> | null)?.target_user_id
+    return item.user_id === userId && item.was_shielded && item.gp_id && typeof target === 'string' && isUuid(target)
+      ? [{ target, gpId: item.gp_id }]
+      : []
+  })
+  if (shielded.length === 0) return []
+  const rows = await fetchAllPaged((from, to) =>
+    supabase
+      .from('scores')
+      .select('id, user_id, base_score, breakdown, sessions!inner ( gp_id, type )')
+      .eq('league_id', leagueId)
+      .in('user_id', [...new Set(shielded.map((attack) => attack.target))])
+      .in('sessions.gp_id', [...new Set(shielded.map((attack) => attack.gpId))])
+      .order('id')
+      .range(from, to),
+  )
+  return rows.map((row) => ({
+    userId:      row.user_id,
+    gpId:        row.sessions.gp_id,
+    sessionType: row.sessions.type,
+    baseScore:   row.base_score,
+    // Frontière JSONB : `breakdown` est écrit par upsertBaseScores (BreakdownEntry[]).
+    breakdown:   ((row.breakdown ?? []) as unknown as BreakdownEntry[]).map((entry) => ({ code: entry.code, pts: entry.pts })),
+  }))
 }
 
 /** Profil d'un rival, depuis les membres de la ligue (toutes saisons). */

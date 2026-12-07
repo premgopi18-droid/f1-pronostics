@@ -20,6 +20,7 @@ const session = (overrides: Partial<PersonalSessionRow>): PersonalSessionRow => 
   sessionType: 'race',
   finalScore:  0,
   baseScore:   0,
+  exactPositions: 0,
   breakdown:   [],
   fastestLapDriver: null,
   ...overrides,
@@ -47,6 +48,32 @@ const picks = (code: string, count: number, pts: number) =>
 describe('statsPeriods', () => {
   it('toutes saisons d’abord, puis chaque saison jouée, la plus récente en premier', () => {
     expect(statsPeriods([{ season: 2026 }, { season: 2028 }, { season: 2026 }])).toEqual(['all', 2028, 2026])
+  })
+})
+
+describe('positions exactes', () => {
+  /** Séance à `predicted` positions pronostiquées, dont `exact` exactes. */
+  const scored = (season: number, predicted: number, exact: number) => session({
+    season,
+    exactPositions: exact,
+    breakdown: Array.from({ length: predicted }, (_, index) => ({ code: `D${index}`, pts: 0 })),
+  })
+  const sessions = [scored(2026, 22, 3), scored(2026, 10, 2), scored(2027, 8, 1)]
+
+  it('toutes saisons : somme des positions exactes enregistrées et des positions pronostiquées', () => {
+    expect(buildPersonalStats(input(sessions), 'all').exactPositions).toEqual({ count: 6, predicted: 40 })
+  })
+
+  it('une saison : seulement ses séances', () => {
+    expect(buildPersonalStats(input(sessions), 2027).exactPositions).toEqual({ count: 1, predicted: 8 })
+  })
+
+  it('aucune exacte : 0 affiché, pas masqué', () => {
+    expect(buildPersonalStats(input([scored(2026, 22, 0)]), 'all').exactPositions).toEqual({ count: 0, predicted: 22 })
+  })
+
+  it('aucune séance sur la période : null', () => {
+    expect(buildPersonalStats(input(sessions), 2025).exactPositions).toBeNull()
   })
 })
 

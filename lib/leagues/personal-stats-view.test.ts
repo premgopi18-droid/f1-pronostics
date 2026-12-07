@@ -11,13 +11,23 @@ const lookups: PersonalStatsLookups = {
 }
 
 const EMPTY: PersonalStats = {
-  bestGp: null, bestDriver: null, bestTeam: null, worstDriver: null, worstTeam: null, enemy: null, adversary: null,
+  exactPositions: null, bestGp: null, bestDriver: null, bestTeam: null, worstDriver: null, worstTeam: null, enemy: null, adversary: null,
 }
 
 /** Espaces insécables d'Intl (milliers, signes) ramenés à des espaces simples. */
 const plain = (text: string | null | undefined) => text?.replace(/[  ]/g, ' ')
 
 describe('formatPersonalStats', () => {
+  it('positions exactes : nombre, puis taux arrondi sur les positions pronostiquées', () => {
+    const view = formatPersonalStats({ ...EMPTY, exactPositions: { count: 47, predicted: 1392 } }, lookups, 'all')
+    expect(view.exactPositions?.count).toBe('47')
+    expect(plain(view.exactPositions?.detail)).toBe('3 % de tes 1 392 positions pronostiquées')
+  })
+
+  it('pas de positions pronostiquées : pas de carte', () => {
+    expect(formatPersonalStats(EMPTY, lookups, 'all').exactPositions).toBeNull()
+  })
+
   it('meilleur GP : séances dans l’ordre puis l’effet des items, signé', () => {
     const view = formatPersonalStats({
       ...EMPTY,
@@ -83,7 +93,7 @@ describe('buildPersonalStatsPeriods', () => {
       teamOf: () => null,
       sessions: [2026, 2027].map((season) => ({
         season, gpId: `gp-${season}`, gpName: 'Monaco', gpRound: 8, gpFinalized: true, sessionType: 'race' as const,
-        finalScore: 10, baseScore: 10, breakdown: [{ code: 'VER', pts: 10 }], fastestLapDriver: null,
+        finalScore: 10, baseScore: 10, exactPositions: 0, breakdown: [{ code: 'VER', pts: 10 }], fastestLapDriver: null,
       })),
     }
     const periods = buildPersonalStatsPeriods(input, lookups)

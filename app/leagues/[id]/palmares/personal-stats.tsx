@@ -63,6 +63,20 @@ export function PersonalStats({ periods }: { periods: readonly PersonalStatsPeri
             </div>
           )}
 
+          {view.exactPositions && (
+            // Grille plutôt que flex : l'ordre de lecture reste libellé → nombre → taux.
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-2xl border border-border bg-card p-3">
+              <p className="flex items-center gap-1.5 text-xs text-text-secondary">
+                <span aria-hidden className="font-bold text-success">●</span>
+                {t('palmares.myStats.exactPositions')}
+              </p>
+              <p className="col-start-2 row-span-2 row-start-1 font-numeric text-2xl font-bold leading-none tabular-nums text-foreground">
+                {view.exactPositions.count}
+              </p>
+              <p className="text-2xs leading-snug text-text-muted">{view.exactPositions.detail}</p>
+            </div>
+          )}
+
           <ul className="grid grid-cols-2 gap-2">
             <StatCard label={t('palmares.myStats.bestDriver')} card={view.bestDriver} />
             <StatCard label={t('palmares.myStats.bestTeam')} card={view.bestTeam} />

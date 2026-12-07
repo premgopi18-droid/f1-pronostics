@@ -39,8 +39,14 @@ export interface RivalView {
   detail:  string
 }
 
+export interface ExactPositionsView {
+  count:  string
+  detail: string
+}
+
 export interface PersonalStatsView {
-  bestGp:      { title: string; points: string; detail: string } | null
+  exactPositions: ExactPositionsView | null
+  bestGp:     { title: string; points: string; detail: string } | null
   bestDriver:  StatCardView | null
   bestTeam:    StatCardView | null
   worstDriver: StatCardView | null
@@ -65,6 +71,7 @@ const RIVAL_ITEM_KEYS = {
 
 const integerFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { maximumFractionDigits: 0 })
 const ratioFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+const percentFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { style: 'percent', maximumFractionDigits: 0 })
 const signedFormat = new Intl.NumberFormat(DISPLAY_LOCALE, { maximumFractionDigits: 0, signDisplay: 'exceptZero' })
 
 /** Une vue par période : toutes saisons d'abord, puis chaque saison jouée. */
@@ -88,6 +95,13 @@ export function formatPersonalStats(
   const season = period === 'all' ? null : period
   const driverColor = (code: string) => lookups.driverColor(code, season)
   return {
+    exactPositions: stats.exactPositions && {
+      count:  integerFormat.format(stats.exactPositions.count),
+      detail: t('palmares.myStats.exactRate', {
+        rate:      percentFormat.format(stats.exactPositions.count / stats.exactPositions.predicted),
+        predicted: integerFormat.format(stats.exactPositions.predicted),
+      }),
+    },
     bestGp: stats.bestGp && {
       title:  t('palmares.myStats.bestGpTitle', { gp: stats.bestGp.gpName, season: stats.bestGp.season }),
       points: integerFormat.format(stats.bestGp.points),

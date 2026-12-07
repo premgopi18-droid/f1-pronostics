@@ -24,6 +24,16 @@ describe('formatPersonalStats', () => {
     expect(plain(view.exactPositions?.detail)).toBe('3 % de tes 1 392 positions pronostiquées')
   })
 
+  it.each([
+    [0, 22, '0 %'],
+    [1, 250, '1 %'],     // 0,4 % : jamais « 0 % » à côté d'une exacte
+    [199, 200, '99 %'],  // 99,5 % : jamais « 100 % » tant que tout n'est pas exact
+    [22, 22, '100 %'],
+  ])('taux de %i sur %i : %s', (count, predicted, rate) => {
+    const view = formatPersonalStats({ ...EMPTY, exactPositions: { count, predicted } }, lookups, 'all')
+    expect(plain(view.exactPositions?.detail)?.startsWith(`${rate} de tes`)).toBe(true)
+  })
+
   it('pas de positions pronostiquées : pas de carte', () => {
     expect(formatPersonalStats(EMPTY, lookups, 'all').exactPositions).toBeNull()
   })
